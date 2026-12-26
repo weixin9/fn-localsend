@@ -1,0 +1,14 @@
+{
+  ".url": {
+    "localsend.main": {
+      "title": "LocalSend",
+      "icon": "images/icon_{0}.png",
+      "type": "iframe",
+      "protocol": "",
+      "gatewayPrefix": "/app/localsend",
+      "gatewaySocket": "app.sock",
+      "url": "/app/localsend",
+      "allUsers": true
+    }
+  }
+}

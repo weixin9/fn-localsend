@@ -1,0 +1,13 @@
+[
+  {
+    "stepTitle": "卸载选项",
+    "items": [
+      {
+        "type": "switch",
+        "field": "wizard_clean_data",
+        "label": "同时清除应用配置、设备证书指纹与历史记录（不会删除共享目录中已接收的文件）",
+        "initValue": false
+      }
+    ]
+  }
+]

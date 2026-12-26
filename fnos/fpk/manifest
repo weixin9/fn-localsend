@@ -1,0 +1,14 @@
+appname=localsend
+version=1.19.2
+display_name=LocalSend
+desc=开源跨平台局域网文件与消息互传应用，支持手机、电脑与飞牛 NAS 双向高速加密直传，接入飞牛统一网关。
+source=thirdparty
+platform=x86
+maintainer=LocalSend Contributors
+maintainer_url=https://localsend.org
+distributor=LocalSend Contributors
+distributor_url=https://github.com/localsend/localsend
+os_min_version=1.1.3100
+desktop_uidir=ui
+desktop_applaunchname=localsend.main
+ctl_stop=true

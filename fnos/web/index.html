@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LocalSend · 飞牛 fnOS</title>
+  <style>
+    :root {
+      --bg: #f4f7f8;
+      --card: #ffffff;
+      --card-muted: #f8fafb;
+      --text: #0f172a;
+      --text-sub: #64748b;
+      --border: #e2e8f0;
+      --primary: #0d9488;
+      --primary-hover: #0f766e;
+      --primary-soft: rgba(13, 148, 136, 0.1);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.1);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.12);
+      --ok: #10b981;
+      --ok-soft: rgba(16, 185, 129, 0.12);
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --radius: 14px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1117;
+        --card: #131c24;
+        --card-muted: #182430;
+        --text: #e2e8f0;
+        --text-sub: #94a3b8;
+        --border: #233242;
+        --primary: #14b8a6;
+        --primary-hover: #0d9488;
+        --primary-soft: rgba(20, 184, 166, 0.14);
+        --shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      font-size: 14px;
+    }
+    .layout {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 18px 20px 36px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo-circle {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #0d9488, #0284c7);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-size: 17px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-sub);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .badge-ok { background: var(--ok-soft); color: var(--ok); }
+    .badge-warn { background: var(--warn-soft); color: var(--warn); }
+    .badge-err { background: var(--danger-soft); color: var(--danger); }
+    .badge-primary { background: var(--primary-soft); color: var(--primary); }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      background: var(--card-muted);
+      padding: 4px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-sub);
+      padding: 7px 15px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .alert {
+      padding: 12px 16px;
+      border-radius: 12px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+    }
+    .alert-err {
+      background: var(--danger-soft);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: var(--danger);
+    }
+    .alert-info {
+      background: var(--primary-soft);
+      border: 1px solid rgba(13, 148, 136, 0.28);
+      color: var(--primary);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 860px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .card-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+    }
+    .stat-box {
+      background: var(--card-muted);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 11px 14px;
+    }
+    .stat-label { font-size: 12px; color: var(--text-sub); }
+    .stat-value {
+      font-size: 14px;
+      font-weight: 600;
+      margin-top: 2px;
+      word-break: break-all;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+      border-color: var(--primary-hover);
+      color: #fff;
+    }
+    .btn-danger {
+      background: var(--danger-soft);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: var(--danger);
+    }
+    .btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 7px; }
+
+    .progress-wrap {
+      width: 100%;
+      height: 10px;
+      background: var(--card-muted);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 10px 0 8px;
+      border: 1px solid var(--border);
+    }
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #0d9488, #06b6d4);
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+
+    .device-list { display: flex; flex-direction: column; gap: 8px; }
+    .device-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 13px;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: var(--card-muted);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .device-item:hover { border-color: var(--primary); }
+    .device-item.selected {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      box-shadow: 0 0 0 1px var(--primary);
+    }
+    .device-item.offline { opacity: 0.62; }
+    .device-meta { min-width: 0; flex: 1; }
+    .device-name {
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .device-addr { font-size: 12px; color: var(--text-sub); }
+
+    .input, .select, .textarea {
+      width: 100%;
+      padding: 8px 11px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--card-muted);
+      color: var(--text);
+      font-size: 13px;
+      font-family: inherit;
+    }
+    .input:focus, .select:focus, .textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+    .form-row { margin-bottom: 13px; }
+    .form-label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 5px;
+    }
+    .form-hint { font-size: 12px; color: var(--text-sub); margin-top: 4px; }
+
+    .fs-roots {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .fs-toolbar {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .fs-box {
+      max-height: 310px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--card-muted);
+    }
+    .fs-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .fs-row:last-child { border-bottom: none; }
+    .fs-row:hover { background: var(--primary-soft); }
+    .fs-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+      cursor: pointer;
+    }
+    .fs-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .selected-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 12px;
+      max-width: 100%;
+    }
+    .pill span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 280px;
+    }
+    .pill button {
+      border: none;
+      background: none;
+      color: inherit;
+      cursor: pointer;
+      font-weight: 700;
+      padding: 0 2px;
+    }
+
+    .history-list { display: flex; flex-direction: column; gap: 9px; }
+    .history-item {
+      padding: 11px 14px;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: var(--card-muted);
+    }
+    .history-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .msg-box {
+      margin-top: 8px;
+      padding: 9px 11px;
+      border-radius: 8px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .empty {
+      text-align: center;
+      padding: 26px 12px;
+      color: var(--text-sub);
+      font-size: 13px;
+    }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+      z-index: 999;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo-circle">LS</div>
+        <div>
+          <div class="brand-title">
+            <span id="topAlias">LocalSend</span>
+            <span class="badge badge-primary" id="topFp">#----</span>
+            <span class="badge badge-ok" id="topStatus">启动中</span>
+          </div>
+          <div class="brand-sub">
+            <span id="topPort">协议端口: 53317 (HTTPS/mTLS)</span>
+            <span>·</span>
+            <span id="topGateway">飞牛统一网关</span>
+          </div>
+        </div>
+      </div>
+
+      <nav class="tabs">
+        <button class="tab-btn active" data-tab="receive">接收与动态</button>
+        <button class="tab-btn" data-tab="send">发送文件 / 消息</button>
+        <button class="tab-btn" data-tab="settings">设备与设置</button>
+      </nav>
+    </header>
+
+    <div id="serverErrorBanner" class="alert alert-err" style="display:none;">
+      <span id="serverErrorText"></span>
+      <button class="btn btn-sm" onclick="switchTab('settings')">前往修改端口</button>
+    </div>
+
+    <div id="noticeBanner" class="alert alert-info" style="display:none;">
+      <span id="noticeText"></span>
+    </div>
+
+    <!-- 待审批接收请求 -->
+    <div id="pendingCard" class="card" style="display:none; border-color: var(--warn);">
+      <div class="card-header">
+        <h3 class="card-title" id="pendingTitle">收到文件接收请求</h3>
+        <span class="badge badge-warn" id="pendingBadge">等待确认</span>
+      </div>
+      <div id="pendingFiles" style="font-size:13px; color:var(--text-sub); margin-bottom:12px;"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn btn-primary" onclick="answerPending('accept')">接受文件</button>
+        <button class="btn" id="btnAcceptPair" onclick="answerPending('accept_and_pair')">接受并信任配对</button>
+        <button class="btn btn-danger" onclick="answerPending('decline')">拒绝</button>
+      </div>
+    </div>
+
+    <!-- 实时接收进度 -->
+    <div id="activeReceiveCard" class="card" style="display:none;">
+      <div class="card-header">
+        <h3 class="card-title" id="rxTitle">正在接收文件…</h3>
+        <button class="btn btn-danger btn-sm" onclick="apiPost('/api/receive/cancel', {})">取消接收</button>
+      </div>
+      <div class="progress-wrap"><div class="progress-bar" id="rxBar"></div></div>
+      <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-sub);">
+        <span id="rxDetail">0 B / 0 B</span>
+        <span id="rxSpeed">0 B/s</span>
+      </div>
+    </div>
+
+    <!-- 实时发送进度 -->
+    <div id="activeSendCard" class="card" style="display:none;">
+      <div class="card-header">
+        <h3 class="card-title" id="txTitle">正在发送文件…</h3>
+        <button class="btn btn-danger btn-sm" onclick="apiPost('/api/send/cancel', {})">取消发送</button>
+      </div>
+      <div class="progress-wrap"><div class="progress-bar" id="txBar"></div></div>
+      <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-sub);">
+        <span id="txDetail">0 B / 0 B</span>
+        <span id="txSpeed">0 B/s</span>
+      </div>
+    </div>
+
+    <!-- TAB 1: 接收与动态 -->
+    <section id="tab-receive" class="tab-panel active">
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">NAS 接收状态概览</h3>
+          <button class="btn btn-sm" id="btnQuickScan" onclick="triggerScan()">刷新局域网设备</button>
+        </div>
+        <div class="stat-grid">
+          <div class="stat-box">
+            <div class="stat-label">设备显示名称</div>
+            <div class="stat-value" id="ovAlias">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">接收保存目录</div>
+            <div class="stat-value" id="ovDest">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">自动接收策略</div>
+            <div class="stat-value" id="ovAutoAccept">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">局域网可见设备</div>
+            <div class="stat-value" id="ovDeviceCount">0 台在线</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">传输与文本消息记录</h3>
+          <button class="btn btn-sm" onclick="clearHistory()">清空记录</button>
+        </div>
+        <div id="historyContainer" class="history-list">
+          <div class="empty">暂无收发记录。手机或电脑打开 LocalSend 选择本机即可直接发文件或文本消息到飞牛 NAS。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: 发送文件 / 消息 -->
+    <section id="tab-send" class="tab-panel">
+      <div class="grid-2">
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">1. 选择目标设备</h3>
+              <button class="btn btn-sm" id="btnSendScan" onclick="triggerScan()">重新扫描</button>
+            </div>
+            <div id="deviceList" class="device-list">
+              <div class="empty">未发现局域网设备，请确保目标设备已打开 LocalSend</div>
+            </div>
+
+            <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+              <div class="form-label" style="font-size:12px;">跨网段 / 手动输入 IP 直连探测</div>
+              <div style="display:flex; gap:6px;">
+                <input class="input" id="probeHost" placeholder="例如 192.168.1.25" />
+                <input class="input" id="probePort" style="width:84px;" value="53317" />
+                <button class="btn btn-sm" onclick="probeManualIp()">探测</button>
+              </div>
+            </div>
+
+            <div style="margin-top:12px;">
+              <input class="input" id="targetPin" placeholder="对方接收 PIN 码（若对方未设密码请留空）" />
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">2. 选择发送内容</h3>
+              <div style="display:flex; gap:6px;">
+                <button class="btn btn-sm btn-primary" id="modeFilesBtn" onclick="setSendMode('files')">NAS 文件/文件夹</button>
+                <button class="btn btn-sm" id="modeTextBtn" onclick="setSendMode('text')">文本消息</button>
+              </div>
+            </div>
+
+            <!-- 文件/目录选择器 -->
+            <div id="sendFilesPane">
+              <div id="fsRoots" class="fs-roots"></div>
+              <div class="fs-toolbar">
+                <button class="btn btn-sm" onclick="browseParent()">↑ 上级</button>
+                <input class="input" id="fsPathInput" placeholder="/var/apps/localsend/share/LocalSend" onkeydown="if(event.key==='Enter')browsePath(this.value)" />
+                <button class="btn btn-sm" onclick="browsePath(document.getElementById('fsPathInput').value)">前往</button>
+              </div>
+
+              <div id="fsEntries" class="fs-box">
+                <div class="empty">加载目录中…</div>
+              </div>
+
+              <div id="selectedPills" class="selected-pills"></div>
+
+              <div style="margin-top:14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                <span id="selectedSummary" style="font-size:12px; color:var(--text-sub);">尚未选择文件或文件夹</span>
+                <div style="display:flex; gap:8px;">
+                  <button class="btn btn-sm" onclick="clearSelectedFiles()">清空已选</button>
+                  <button class="btn btn-primary" onclick="submitSendFiles()">立即发送到选中设备</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 发送文本消息 -->
+            <div id="sendTextPane" style="display:none;">
+              <textarea class="textarea" id="sendTextContent" rows="7" placeholder="在此输入要发送到手机或电脑的文本、链接或口令…"></textarea>
+              <div style="margin-top:12px; display:flex; justify-content:flex-end;">
+                <button class="btn btn-primary" onclick="submitSendText()">发送文本消息</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: 设备与设置 -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="grid-2">
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">已信任配对设备</h3>
+            </div>
+            <div id="pairedList" class="device-list">
+              <div class="empty">暂无已配对设备</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 class="card-title" style="margin-bottom:10px;">架构与网关信息</h3>
+            <div style="font-size:12.5px; color:var(--text-sub); display:flex; flex-direction:column; gap:6px;">
+              <div><strong>应用版本：</strong><span id="infoVersion">-</span></div>
+              <div><strong>证书完整指纹：</strong><code id="infoFullFp" style="word-break:break-all;">-</code></div>
+              <div><strong>统一网关路径：</strong><code id="infoGwPrefix">-</code></div>
+              <div><strong>网关 Unix Socket：</strong><code id="infoSocket">-</code></div>
+              <div style="margin-top:4px;">提示：如需让 LocalSend 访问飞牛 NAS 上的其他个人/共享文件夹，可在飞牛「应用中心 → LocalSend → 设置」中勾选授权对应文件夹。</div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">服务与接收设置</h3>
+            </div>
+
+            <div class="form-row">
+              <label class="form-label">设备显示名称 (Alias)</label>
+              <input class="input" id="cfgAlias" maxlength="64" />
+              <div class="form-hint">局域网内其他手机、电脑 LocalSend 看到的飞牛 NAS 名称</div>
+            </div>
+
+            <div class="form-row">
+              <label class="form-label">文件接收保存目录</label>
+              <div style="display:flex; gap:6px;">
+                <input class="input" id="cfgDest" />
+                <button class="btn btn-sm" onclick="useCurrentBrowseAsDest()">填入当前浏览目录</button>
+              </div>
+              <div id="cfgShareQuick" class="fs-roots" style="margin-top:6px;"></div>
+            </div>
+
+            <div class="form-row">
+              <label class="form-label">自动接收策略</label>
+              <select class="select" id="cfgAutoAccept">
+                <option value="all">所有人自动接收（NAS 无人值守推荐）</option>
+                <option value="paired_only">仅已配对信任设备自动接收，其余需网页确认</option>
+                <option value="off">关闭自动接收（每次均需在网页中点击接受）</option>
+              </select>
+            </div>
+
+            <div class="form-row">
+              <label class="form-label">接收 PIN 码（可选）</label>
+              <input class="input" id="cfgPin" placeholder="留空表示不启用 PIN 码校验" />
+              <div class="form-hint">开启自动接收时可搭配 PIN 码防止局域网陌生人误传</div>
+            </div>
+
+            <div class="form-row">
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px;">
+                <input type="checkbox" id="cfgSaveMsg" />
+                <span>收到短文本消息时，同时在接收目录另存为 <code>.txt</code> 文件</span>
+              </label>
+            </div>
+
+            <div class="form-row">
+              <label class="form-label">LocalSend 协议端口 (TCP + UDP)</label>
+              <input class="input" type="number" id="cfgPort" min="1024" max="65535" />
+              <div class="form-hint">标准默认端口为 53317；修改后局域网端若无法自动发现请使用同端口扫描</div>
+            </div>
+
+            <div class="form-row">
+              <label class="form-label">可选独立 Web 管理端口（双端口分离扩展）</label>
+              <input class="input" type="number" id="cfgAdminPort" min="1024" max="65535" placeholder="留空仅使用飞牛统一网关 app.sock（推荐）" />
+              <div class="form-hint">默认留空，所有管理流量经飞牛统一网关鉴权转发；填写端口号将额外开启独立 HTTP 管理端口</div>
+            </div>
+
+            <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+              <button class="btn btn-primary" onclick="saveSettings()">保存并立即生效</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const rawPath = window.location.pathname.replace(/\/index\.html$/, '').replace(/\/+$/, '');
+    const API_BASE = rawPath;
+
+    let latestState = null;
+    let selectedFp = null;
+    let selectedPaths = [];
+    let currentBrowseDir = '';
+    let parentBrowseDir = null;
+    let settingsDirty = false;
+    let lastNoticeSeen = null;
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    ['cfgAlias', 'cfgDest', 'cfgAutoAccept', 'cfgPin', 'cfgSaveMsg', 'cfgPort', 'cfgAdminPort'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('input', () => { settingsDirty = true; });
+      if (el) el.addEventListener('change', () => { settingsDirty = true; });
+    });
+
+    function switchTab(name) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+      if (name === 'send' && !currentBrowseDir) {
+        loadFsRootsAndList();
+      }
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => { t.style.display = 'none'; }, 3200);
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes || bytes <= 0) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+      let val = bytes, i = 0;
+      while (val >= 1000 && i < units.length - 1) { val /= 1000; i++; }
+      return i === 0 ? `${bytes} B` : `${val.toFixed(1)} ${units[i]}`;
+    }
+
+    function formatTime(ts) {
+      if (!ts) return '';
+      return new Date(ts * 1000).toLocaleString('zh-CN', { hour12: false });
+    }
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    async function apiGet(path) {
+      const res = await fetch(API_BASE + path, { credentials: 'same-origin' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `请求失败 (${res.status})`);
+      return data;
+    }
+
+    async function apiPost(path, body) {
+      try {
+        const res = await fetch(API_BASE + path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify(body || {})
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `操作失败 (${res.status})`);
+        return data;
+      } catch (err) {
+        showToast(err.message);
+        throw err;
+      }
+    }
+
+    function renderState(data) {
+      latestState = data;
+      const info = data.self_info;
+      const gw = data.gateway_user || {};
+
+      document.getElementById('topAlias').textContent = info.alias;
+      document.getElementById('topFp').textContent = info.short_fingerprint;
+      document.getElementById('topPort').textContent =
+        `协议端口: ${info.port} (${info.has_pin ? 'HTTPS · 已设 PIN' : 'HTTPS/mTLS'})`;
+
+      const statusEl = document.getElementById('topStatus');
+      if (info.server_running) {
+        statusEl.className = 'badge badge-ok';
+        statusEl.textContent = info.scanning ? '扫描局域网中…' : '运行正常';
+      } else {
+        statusEl.className = 'badge badge-err';
+        statusEl.textContent = '协议端口异常';
+      }
+
+      const gwEl = document.getElementById('topGateway');
+      if (gw.via_gateway) {
+        gwEl.textContent = `飞牛统一网关已认证 (${gw.username || gw.user_id || '已登录'})`;
+      } else if (info.socket_path) {
+        gwEl.textContent = `统一网关就绪 (${info.gateway_prefix})`;
+      } else {
+        gwEl.textContent = '本地独立管理模式';
+      }
+
+      const errBanner = document.getElementById('serverErrorBanner');
+      if (info.server_error) {
+        errBanner.style.display = 'flex';
+        document.getElementById('serverErrorText').textContent = info.server_error;
+      } else {
+        errBanner.style.display = 'none';
+      }
+
+      if (data.last_notice && data.last_notice !== lastNoticeSeen) {
+        lastNoticeSeen = data.last_notice;
+        const nb = document.getElementById('noticeBanner');
+        document.getElementById('noticeText').textContent = data.last_notice;
+        nb.style.display = 'flex';
+      }
+
+      // Overview
+      document.getElementById('ovAlias').textContent = `${info.alias} (${info.short_fingerprint})`;
+      document.getElementById('ovDest').textContent = info.destination;
+      const autoMap = {
+        all: '所有人自动接收',
+        paired_only: '仅信任设备自动接收',
+        off: '手动确认'
+      };
+      document.getElementById('ovAutoAccept').textContent =
+        (autoMap[info.auto_accept] || info.auto_accept) + (info.has_pin ? ' + PIN 校验' : '');
+      const onlineCount = (data.devices || []).filter(d => d.online).length;
+      document.getElementById('ovDeviceCount').textContent = `${onlineCount} 台在线 / 共 ${(data.devices || []).length} 台记录`;
+
+      document.getElementById('btnQuickScan').disabled = info.scanning;
+      document.getElementById('btnSendScan').disabled = info.scanning;
+
+      // Pending approval
+      const pCard = document.getElementById('pendingCard');
+      if (data.pending_receive) {
+        const p = data.pending_receive;
+        pCard.style.display = 'block';
+        document.getElementById('pendingTitle').textContent =
+          `${p.alias} (${p.host}) 请求发送 ${p.file_count} 个文件（共 ${formatBytes(p.total_bytes)}）`;
+        document.getElementById('btnAcceptPair').style.display = p.verified ? 'inline-flex' : 'none';
+        const preview = p.files.slice(0, 8).map(f => `${esc(f.file_name)} (${formatBytes(f.size)})`).join('、');
+        document.getElementById('pendingFiles').innerHTML =
+          preview + (p.files.length > 8 ? ` 等共 ${p.files.length} 个文件` : '');
+      } else {
+        pCard.style.display = 'none';
+      }
+
+      // Active Receive
+      const rxCard = document.getElementById('activeReceiveCard');
+      if (data.active_receive) {
+        const r = data.active_receive;
+        rxCard.style.display = 'block';
+        const pct = r.total_bytes > 0 ? Math.min(100, (r.done_bytes / r.total_bytes) * 100) : 0;
+        document.getElementById('rxTitle').textContent =
+          `正在从 ${r.alias} 接收文件 (${r.done_files}/${r.total_files})`;
+        document.getElementById('rxBar').style.width = `${pct.toFixed(1)}%`;
+        document.getElementById('rxDetail').textContent =
+          `${formatBytes(r.done_bytes)} / ${formatBytes(r.total_bytes)} (${pct.toFixed(0)}%)`;
+        document.getElementById('rxSpeed').textContent = `${formatBytes(r.speed_bps)}/s`;
+      } else {
+        rxCard.style.display = 'none';
+      }
+
+      // Active Send
+      const txCard = document.getElementById('activeSendCard');
+      if (data.active_send) {
+        const s = data.active_send;
+        txCard.style.display = 'block';
+        const pct = s.total_bytes > 0 ? Math.min(100, (s.done_bytes / s.total_bytes) * 100) : 0;
+        document.getElementById('txTitle').textContent =
+          s.session_id ? `正在发送至 ${s.alias} (${s.done_files}/${s.total_files})` : `等待 ${s.alias} 确认接收…`;
+        document.getElementById('txBar').style.width = `${pct.toFixed(1)}%`;
+        document.getElementById('txDetail').textContent =
+          `${formatBytes(s.done_bytes)} / ${formatBytes(s.total_bytes)} (${pct.toFixed(0)}%)`;
+        document.getElementById('txSpeed').textContent = `${formatBytes(s.speed_bps)}/s`;
+      } else {
+        txCard.style.display = 'none';
+      }
+
+      renderDevices(data.devices || []);
+      renderHistory(data.history || []);
+      renderSettings(info, data.devices || []);
+    }
+
+    function deviceIcon(type) {
+      switch (type) {
+        case 'mobile': return '📱';
+        case 'server': case 'headless': return '🖥️';
+        case 'web': return '🌐';
+        default: return '💻';
+      }
+    }
+
+    function renderDevices(devices) {
+      const container = document.getElementById('deviceList');
+      if (!devices.length) {
+        container.innerHTML = '<div class="empty">暂未发现设备。请确保手机或电脑与飞牛 NAS 处于同一局域网并打开 LocalSend。</div>';
+        return;
+      }
+      if (!selectedFp || !devices.some(d => d.fingerprint === selectedFp)) {
+        const firstOnline = devices.find(d => d.online) || devices[0];
+        selectedFp = firstOnline ? firstOnline.fingerprint : null;
+      }
+      container.innerHTML = devices.map(d => {
+        const sel = d.fingerprint === selectedFp ? 'selected' : '';
+        const off = d.online ? '' : 'offline';
+        const model = d.device_model ? ` · ${esc(d.device_model)}` : '';
+        return `
+          <div class="device-item ${sel} ${off}" onclick="selectDevice('${esc(d.fingerprint)}')">
+            <div style="font-size:20px;">${deviceIcon(d.device_type)}</div>
+            <div class="device-meta">
+              <div class="device-name">
+                <span>${esc(d.alias)}</span>
+                <span class="badge badge-primary">${esc(d.short_fingerprint)}</span>
+                ${d.paired ? '<span class="badge badge-ok">已配对</span>' : ''}
+                ${!d.online ? '<span class="badge badge-warn">离线</span>' : ''}
+              </div>
+              <div class="device-addr">${esc(d.host)}:${d.port}${model}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectDevice(fp) {
+      selectedFp = fp;
+      if (latestState) renderDevices(latestState.devices || []);
+    }
+
+    function renderHistory(items) {
+      const box = document.getElementById('historyContainer');
+      if (!items.length) {
+        box.innerHTML = '<div class="empty">暂无收发记录。手机或电脑打开 LocalSend 选择本机即可直接发文件或文本消息到飞牛 NAS。</div>';
+        return;
+      }
+      const statusBadge = s => {
+        switch (s) {
+          case 'completed': return '<span class="badge badge-ok">已完成</span>';
+          case 'message': return '<span class="badge badge-primary">文本消息</span>';
+          case 'partial': return '<span class="badge badge-warn">部分完成</span>';
+          case 'cancelled': return '<span class="badge badge-warn">已取消</span>';
+          case 'declined': return '<span class="badge badge-err">已拒绝</span>';
+          default: return '<span class="badge badge-err">失败</span>';
+        }
+      };
+      box.innerHTML = items.map((h, idx) => {
+        const dirText = h.direction === 'receive' ? '⬅ 接收自' : '➡ 发送至';
+        const filesSummary = h.message
+          ? ''
+          : `<div style="font-size:12px; color:var(--text-sub); margin-top:4px;">
+               文件 (${h.file_count} 个, ${formatBytes(h.total_bytes)}): ${esc((h.file_names || []).slice(0, 5).join('、'))}${(h.file_names || []).length > 5 ? ' 等' : ''}
+               ${h.save_dir ? ` · 保存于 <code>${esc(h.save_dir)}</code>` : ''}
+               ${h.detail ? ` · ${esc(h.detail)}` : ''}
+             </div>`;
+        const msgBlock = h.message
+          ? `<div class="msg-box">${esc(h.message)}</div>
+             <div style="margin-top:6px;">
+               <button class="btn btn-sm" onclick="copyHistoryMsg(${idx})">复制文本</button>
+             </div>`
+          : '';
+        return `
+          <div class="history-item">
+            <div class="history-top">
+              <div>
+                <strong>${dirText} ${esc(h.peer_alias)}</strong>
+                <span style="font-size:12px; color:var(--text-sub); margin-left:6px;">(${esc(h.peer_host)})</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                ${statusBadge(h.status)}
+                <span style="font-size:12px; color:var(--text-sub);">${formatTime(h.timestamp)}</span>
+              </div>
+            </div>
+            ${filesSummary}
+            ${msgBlock}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function copyHistoryMsg(idx) {
+      const msg = latestState?.history?.[idx]?.message;
+      if (!msg) return;
+      navigator.clipboard.writeText(msg).then(
+        () => showToast('已复制到剪贴板'),
+        () => showToast('复制失败，请手动选中复制')
+      );
+    }
+
+    function renderSettings(info, devices) {
+      document.getElementById('infoVersion').textContent = `v${info.version}`;
+      document.getElementById('infoFullFp').textContent = info.fingerprint;
+      document.getElementById('infoGwPrefix').textContent = info.gateway_prefix;
+      document.getElementById('infoSocket').textContent = info.socket_path || '未启用 (当前为 TCP 模式)';
+
+      if (!settingsDirty) {
+        document.getElementById('cfgAlias').value = info.alias;
+        document.getElementById('cfgDest').value = info.destination;
+        document.getElementById('cfgAutoAccept').value = info.auto_accept;
+        document.getElementById('cfgPin').value = info.pin || '';
+        document.getElementById('cfgSaveMsg').checked = !!info.save_messages_as_file;
+        document.getElementById('cfgPort').value = info.port;
+        document.getElementById('cfgAdminPort').value = info.admin_port || '';
+      }
+
+      const quick = document.getElementById('cfgShareQuick');
+      if (info.share_paths && info.share_paths.length) {
+        quick.innerHTML = info.share_paths.map(p =>
+          `<button class="btn btn-sm" type="button" onclick="setDestInput('${esc(p)}')">使用共享目录: ${esc(p)}</button>`
+        ).join('');
+      } else {
+        quick.innerHTML = '';
+      }
+
+      const paired = devices.filter(d => d.paired);
+      const pBox = document.getElementById('pairedList');
+      if (!paired.length) {
+        pBox.innerHTML = '<div class="empty">暂无已信任配对设备。在手动确认接收时点击「接受并信任配对」即可添加。</div>';
+      } else {
+        pBox.innerHTML = paired.map(d => `
+          <div class="device-item" style="cursor:default;">
+            <div class="device-meta">
+              <div class="device-name">
+                <span>${esc(d.alias)}</span>
+                <span class="badge badge-primary">${esc(d.short_fingerprint)}</span>
+              </div>
+              <div class="device-addr">${esc(d.host)}:${d.port}</div>
+            </div>
+            <button class="btn btn-danger btn-sm" onclick="unpairDevice('${esc(d.fingerprint)}')">解除配对</button>
+          </div>
+        `).join('');
+      }
+    }
+
+    function setDestInput(p) {
+      document.getElementById('cfgDest').value = p;
+      settingsDirty = true;
+    }
+
+    function useCurrentBrowseAsDest() {
+      if (currentBrowseDir) {
+        document.getElementById('cfgDest').value = currentBrowseDir;
+        settingsDirty = true;
+        showToast('已填入目录: ' + currentBrowseDir);
+      } else {
+        showToast('请先在「发送文件」页浏览到目标目录');
+      }
+    }
+
+    async function triggerScan() {
+      await apiPost('/api/discover', {});
+      showToast('已发起局域网发现扫描');
+    }
+
+    async function probeManualIp() {
+      const host = document.getElementById('probeHost').value.trim();
+      const port = parseInt(document.getElementById('probePort').value, 10) || 53317;
+      if (!host) { showToast('请输入目标设备 IP'); return; }
+      const dev = await apiPost('/api/probe', { host, port });
+      selectedFp = dev.fingerprint;
+      showToast(`已连接设备: ${dev.alias}`);
+      refreshSnapshot();
+    }
+
+    async function answerPending(action) {
+      const sid = latestState?.pending_receive?.session_id;
+      if (!sid) return;
+      await apiPost('/api/pending/answer', { session_id: sid, action });
+    }
+
+    async function clearHistory() {
+      await apiPost('/api/history/clear', {});
+      refreshSnapshot();
+    }
+
+    async function unpairDevice(fp) {
+      await fetch(`${API_BASE}/api/paired/${encodeURIComponent(fp)}`, {
+        method: 'DELETE',
+        credentials: 'same-origin'
+      });
+      showToast('已解除设备配对');
+      refreshSnapshot();
+    }
+
+    async function saveSettings() {
+      const port = parseInt(document.getElementById('cfgPort').value, 10) || 53317;
+      const adminRaw = document.getElementById('cfgAdminPort').value.trim();
+      const admin_port = adminRaw ? parseInt(adminRaw, 10) : null;
+      await apiPost('/api/config', {
+        alias: document.getElementById('cfgAlias').value,
+        destination: document.getElementById('cfgDest').value,
+        auto_accept: document.getElementById('cfgAutoAccept').value,
+        pin: document.getElementById('cfgPin').value,
+        save_messages_as_file: document.getElementById('cfgSaveMsg').checked,
+        port,
+        admin_port
+      });
+      settingsDirty = false;
+      showToast('设置已保存并应用');
+      refreshSnapshot();
+    }
+
+    function setSendMode(mode) {
+      const isFiles = mode === 'files';
+      document.getElementById('sendFilesPane').style.display = isFiles ? 'block' : 'none';
+      document.getElementById('sendTextPane').style.display = isFiles ? 'none' : 'block';
+      document.getElementById('modeFilesBtn').classList.toggle('btn-primary', isFiles);
+      document.getElementById('modeTextBtn').classList.toggle('btn-primary', !isFiles);
+    }
+
+    async function loadFsRootsAndList() {
+      try {
+        const roots = await apiGet('/api/fs/roots');
+        const rBox = document.getElementById('fsRoots');
+        rBox.innerHTML = roots.map(r =>
+          `<button class="btn btn-sm" onclick="browsePath('${esc(r.path)}')">📁 ${esc(r.label)}</button>`
+        ).join('');
+        const initial = roots[0]?.path || latestState?.self_info?.destination || '';
+        await browsePath(initial);
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function browsePath(path) {
+      try {
+        const q = path ? `?path=${encodeURIComponent(path)}` : '';
+        const data = await apiGet('/api/fs/list' + q);
+        currentBrowseDir = data.current;
+        parentBrowseDir = data.parent;
+        document.getElementById('fsPathInput').value = data.current;
+
+        const box = document.getElementById('fsEntries');
+        if (!data.entries.length) {
+          box.innerHTML = '<div class="empty">该目录为空</div>';
+          return;
+        }
+        box.innerHTML = data.entries.map(e => {
+          const checked = selectedPaths.includes(e.path);
+          return `
+            <div class="fs-row">
+              <div class="fs-left" onclick="${e.is_dir ? `browsePath('${esc(e.path)}')` : `toggleSelectPath('${esc(e.path)}')`}">
+                <span>${e.is_dir ? '📁' : '📄'}</span>
+                <span class="fs-name" title="${esc(e.path)}">${esc(e.name)}</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:10px; flex-shrink:0;">
+                <span style="font-size:12px; color:var(--text-sub);">${e.is_dir ? '文件夹' : formatBytes(e.size)}</span>
+                <button class="btn btn-sm ${checked ? 'btn-primary' : ''}" onclick="toggleSelectPath('${esc(e.path)}')">
+                  ${checked ? '已选 ✓' : '选择'}
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    function browseParent() {
+      if (parentBrowseDir) browsePath(parentBrowseDir);
+    }
+
+    function toggleSelectPath(path) {
+      const idx = selectedPaths.indexOf(path);
+      if (idx >= 0) selectedPaths.splice(idx, 1);
+      else selectedPaths.push(path);
+      renderSelectedPills();
+      if (currentBrowseDir) browsePath(currentBrowseDir);
+    }
+
+    function clearSelectedFiles() {
+      selectedPaths = [];
+      renderSelectedPills();
+      if (currentBrowseDir) browsePath(currentBrowseDir);
+    }
+
+    function renderSelectedPills() {
+      const box = document.getElementById('selectedPills');
+      const sum = document.getElementById('selectedSummary');
+      sum.textContent = selectedPaths.length
+        ? `已选择 ${selectedPaths.length} 个项目（支持文件与整目录递归发送）`
+        : '尚未选择文件或文件夹';
+      box.innerHTML = selectedPaths.map((p, i) => {
+        const base = p.split(/[\\/]/).filter(Boolean).pop() || p;
+        return `<span class="pill" title="${esc(p)}"><span>${esc(base)}</span><button onclick="removeSelectedAt(${i})">×</button></span>`;
+      }).join('');
+    }
+
+    function removeSelectedAt(i) {
+      selectedPaths.splice(i, 1);
+      renderSelectedPills();
+      if (currentBrowseDir) browsePath(currentBrowseDir);
+    }
+
+    async function submitSendFiles() {
+      if (!selectedFp) { showToast('请先在左侧选择一台目标设备'); return; }
+      if (!selectedPaths.length) { showToast('请至少选择一个要发送的文件或文件夹'); return; }
+      const pin = document.getElementById('targetPin').value.trim() || null;
+      await apiPost('/api/send/files', {
+        fingerprint: selectedFp,
+        paths: selectedPaths,
+        pin
+      });
+      showToast('已发起文件发送请求，请在对方设备上确认接收');
+    }
+
+    async function submitSendText() {
+      if (!selectedFp) { showToast('请先在左侧选择一台目标设备'); return; }
+      const text = document.getElementById('sendTextContent').value;
+      if (!text.trim()) { showToast('请输入要发送的文本内容'); return; }
+      const pin = document.getElementById('targetPin').value.trim() || null;
+      await apiPost('/api/send/text', {
+        fingerprint: selectedFp,
+        text,
+        pin
+      });
+      document.getElementById('sendTextContent').value = '';
+      showToast('文本消息发送中…');
+    }
+
+    async function refreshSnapshot() {
+      try {
+        const data = await apiGet('/api/state');
+        renderState(data);
+      } catch (_) {}
+    }
+
+    function connectWebSocket() {
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const url = `${proto}//${window.location.host}${API_BASE}/api/ws`;
+      let ws;
+      try {
+        ws = new WebSocket(url);
+      } catch (_) {
+        setTimeout(connectWebSocket, 3000);
+        return;
+      }
+      ws.onmessage = ev => {
+        try {
+          const data = JSON.parse(ev.data);
+          renderState(data);
+        } catch (_) {}
+      };
+      ws.onclose = () => {
+        setTimeout(connectWebSocket, 2500);
+      };
+    }
+
+    refreshSnapshot().then(() => loadFsRootsAndList());
+    connectWebSocket();
+    // Fallback low-frequency sync in case an intermediate proxy buffers WS
+    setInterval(refreshSnapshot, 5000);
+  </script>
+</body>
+</html>

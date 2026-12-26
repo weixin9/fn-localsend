@@ -1,0 +1,5 @@
+# Ensure fnOS package configs and Linux lifecycle scripts always keep LF line endings
+fnos/fpk/** text eol=lf
+fnos/fpk/**/*.png binary
+fnos/fpk/**/*.PNG binary
+fnos/scripts/*.sh text eol=lf

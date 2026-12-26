@@ -1,0 +1,3 @@
+#!/bin/bash
+chmod +x "${TRIM_APPDEST}/server/localsend-fnos" 2>/dev/null || true
+exit 0

@@ -1,0 +1,10 @@
+#!/bin/bash
+mkdir -p "${TRIM_PKGVAR}" "${TRIM_PKGETC}/.wizard"
+
+[ -n "${wizard_alias:-}" ] && printf '%s' "${wizard_alias}" > "${TRIM_PKGETC}/.wizard/alias"
+[ -n "${wizard_port:-}" ] && printf '%s' "${wizard_port}" > "${TRIM_PKGETC}/.wizard/port"
+[ -n "${wizard_auto_accept:-}" ] && printf '%s' "${wizard_auto_accept}" > "${TRIM_PKGETC}/.wizard/auto_accept"
+[ -n "${wizard_pin:-}" ] && printf '%s' "${wizard_pin}" > "${TRIM_PKGETC}/.wizard/pin"
+
+chmod +x "${TRIM_APPDEST}/server/localsend-fnos" 2>/dev/null || true
+exit 0
