@@ -4,9 +4,7 @@
     "items": [
       {
         "type": "tips",
-        "field": "wizard_tips",
-        "label": "说明",
-        "initValue": "安装后会自动创建「LocalSend」共享目录用于保存接收的文件，并通过飞牛统一网关（/app/localsend）提供管理界面，无需暴露额外 Web 端口。"
+        "helpText": "安装后会自动创建「LocalSend」共享目录用于保存接收的文件，并通过飞牛统一网关（/app/localsend）提供管理界面，无需暴露额外 Web 端口。"
       },
       {
         "type": "text",

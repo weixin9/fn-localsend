@@ -74,7 +74,7 @@ else
     fi
 fi
 
-echo "Using fnpack: $("$FNPACK_BIN" --version 2>/dev/null || echo "$FNPACK_BIN")"
+echo "Using fnpack: ${FNPACK_BIN}"
 
 # 2. Assemble staging directory
 STAGE_DIR="${WORK_ROOT}/localsend"
