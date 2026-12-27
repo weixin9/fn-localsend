@@ -1,2 +1,11 @@
 #!/bin/bash
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+LOG_FILE="${TRIM_PKGVAR}/app.log"
+
+echo "[config_callback] TRIM_DATA_ACCESSIBLE_PATHS=${TRIM_DATA_ACCESSIBLE_PATHS:-}" >> "${LOG_FILE:-/dev/null}" 2>/dev/null || true
+
+if [ -x "${SCRIPT_DIR}/main" ] && "${SCRIPT_DIR}/main" status >/dev/null 2>&1; then
+    "${SCRIPT_DIR}/main" stop || true
+    "${SCRIPT_DIR}/main" start || true
+fi
 exit 0

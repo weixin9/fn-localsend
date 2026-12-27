@@ -1214,7 +1214,9 @@
       document.getElementById('infoSocket').textContent = info.socket_path || '未启用 (当前为 TCP 模式)';
       const authDirs = info.authorized_paths || [];
       document.getElementById('infoAuthorizedDirs').textContent =
-        authDirs.length ? authDirs.join('、') : '暂未检测到（请先在飞牛应用设置中授权目录并重启应用或刷新）';
+        authDirs.length
+          ? authDirs.join('、')
+          : '暂未检测到（飞牛仅在应用启动时注入授权目录列表，新增授权后请在应用中心重启 LocalSend）';
 
       if (!settingsDirty) {
         document.getElementById('cfgAlias').value = info.alias;
@@ -1354,15 +1356,24 @@
         const tipPrefix = r.kind === 'authorized' ? '授权目录: ' : '';
         return `<button class="btn btn-sm fs-root-btn ${kindCls} ${active}" title="${esc(tipPrefix + r.path)}" onclick="browsePath('${esc(r.path)}')">${fsRootIcon(r.kind)} ${esc(r.label)}</button>`;
       });
-      buttons.push(`<button class="btn btn-sm" title="重新检测飞牛授权目录" onclick="loadFsRootsAndList(true)">↻ 刷新目录</button>`);
+      buttons.push(`<button class="btn btn-sm" title="重新检测飞牛授权目录" onclick="loadFsRootsAndList(true, true)">↻ 刷新目录</button>`);
       rBox.innerHTML = buttons.join('');
     }
 
-    async function loadFsRootsAndList(rootsOnly) {
+    async function loadFsRootsAndList(rootsOnly, showHint) {
       try {
+        const prevCount = fsRootsCache.length;
         fsRootsCache = await apiGet('/api/fs/roots');
         renderFsRoots();
         if (rootsOnly && currentBrowseDir) {
+          if (showHint) {
+            const added = fsRootsCache.length - prevCount;
+            if (added > 0) {
+              showToast(`已新检测到 ${added} 个可用目录`);
+            } else {
+              showToast('目录列表已刷新（若刚新增飞牛授权目录未出现，请在应用中心重启 LocalSend，或在地址栏直接输入路径前往）');
+            }
+          }
           return;
         }
         const remembered = getRememberedBrowseDir();
