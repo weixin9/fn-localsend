@@ -39,6 +39,10 @@
       }
     }
     * { box-sizing: border-box; }
+    html, body {
+      max-width: 100%;
+      overflow-x: hidden;
+    }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
@@ -46,11 +50,14 @@
       color: var(--text);
       line-height: 1.5;
       font-size: 14px;
+      -webkit-text-size-adjust: 100%;
     }
     .layout {
+      width: 100%;
       max-width: 1120px;
       margin: 0 auto;
       padding: 18px 20px 36px;
+      overflow-x: hidden;
     }
     .topbar {
       display: flex;
@@ -64,11 +71,18 @@
       padding: 14px 18px;
       box-shadow: var(--shadow);
       margin-bottom: 16px;
+      min-width: 0;
     }
     .brand {
       display: flex;
       align-items: center;
       gap: 12px;
+      min-width: 0;
+      flex: 1 1 260px;
+    }
+    .brand > div {
+      min-width: 0;
+      flex: 1;
     }
     .logo-circle {
       width: 40px;
@@ -88,15 +102,18 @@
       font-weight: 700;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
+      flex-wrap: wrap;
+      overflow-wrap: anywhere;
     }
     .brand-sub {
       font-size: 12px;
       color: var(--text-sub);
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       flex-wrap: wrap;
+      overflow-wrap: anywhere;
     }
     .badge {
       display: inline-flex;
@@ -119,17 +136,21 @@
       padding: 4px;
       border-radius: 11px;
       border: 1px solid var(--border);
+      max-width: 100%;
     }
     .tab-btn {
       border: none;
       background: transparent;
       color: var(--text-sub);
-      padding: 7px 15px;
+      padding: 7px 14px;
       border-radius: 8px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
       transition: all 0.15s;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .tab-btn.active {
       background: var(--primary);
@@ -145,8 +166,10 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
+      flex-wrap: wrap;
       font-size: 13px;
+      overflow-wrap: anywhere;
     }
     .alert-err {
       background: var(--danger-soft);
@@ -161,11 +184,14 @@
 
     .grid-2 {
       display: grid;
-      grid-template-columns: 360px 1fr;
+      grid-template-columns: 360px minmax(0, 1fr);
       gap: 16px;
     }
+    .grid-2 > * {
+      min-width: 0;
+    }
     @media (max-width: 860px) {
-      .grid-2 { grid-template-columns: 1fr; }
+      .grid-2 { grid-template-columns: minmax(0, 1fr); }
     }
 
     .card {
@@ -175,12 +201,16 @@
       padding: 16px 18px;
       box-shadow: var(--shadow);
       margin-bottom: 16px;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
     }
     .card-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
+      flex-wrap: wrap;
       margin-bottom: 12px;
     }
     .card-title {
@@ -191,7 +221,7 @@
 
     .stat-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
       gap: 12px;
     }
     .stat-box {
@@ -222,6 +252,9 @@
       font-weight: 600;
       cursor: pointer;
       transition: all 0.15s;
+      max-width: 100%;
+      flex-shrink: 0;
+      white-space: nowrap;
     }
     .btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -270,6 +303,7 @@
       background: var(--card-muted);
       cursor: pointer;
       transition: all 0.15s;
+      min-width: 0;
     }
     .device-item:hover { border-color: var(--primary); }
     .device-item.selected {
@@ -285,11 +319,17 @@
       align-items: center;
       gap: 6px;
       flex-wrap: wrap;
+      overflow-wrap: anywhere;
     }
-    .device-addr { font-size: 12px; color: var(--text-sub); }
+    .device-addr {
+      font-size: 12px;
+      color: var(--text-sub);
+      overflow-wrap: anywhere;
+    }
 
     .input, .select, .textarea {
       width: 100%;
+      min-width: 0;
       padding: 8px 11px;
       border: 1px solid var(--border);
       border-radius: 9px;
@@ -301,6 +341,22 @@
     .input:focus, .select:focus, .textarea:focus {
       outline: none;
       border-color: var(--primary);
+    }
+    .inline-row {
+      display: flex;
+      gap: 6px;
+      min-width: 0;
+      align-items: center;
+    }
+    .inline-row .input {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .inline-row-wrap {
+      flex-wrap: wrap;
+    }
+    .inline-row-wrap .input {
+      flex: 1 1 180px;
     }
     .form-row { margin-bottom: 13px; }
     .form-label {
@@ -316,18 +372,41 @@
       gap: 6px;
       flex-wrap: wrap;
       margin-bottom: 10px;
+      align-items: center;
+    }
+    .fs-root-btn {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 100%;
+      flex-shrink: 1;
+    }
+    .fs-root-btn.active {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+    .fs-root-btn.kind-authorized {
+      border-color: rgba(2, 132, 199, 0.45);
     }
     .fs-toolbar {
       display: flex;
       gap: 6px;
       margin-bottom: 10px;
+      min-width: 0;
+    }
+    .fs-toolbar .input {
+      flex: 1 1 auto;
+      min-width: 0;
     }
     .fs-box {
       max-height: 310px;
       overflow-y: auto;
+      overflow-x: hidden;
       border: 1px solid var(--border);
       border-radius: 10px;
       background: var(--card-muted);
+      width: 100%;
     }
     .fs-row {
       display: flex;
@@ -337,6 +416,7 @@
       padding: 8px 12px;
       border-bottom: 1px solid var(--border);
       font-size: 13px;
+      min-width: 0;
     }
     .fs-row:last-child { border-bottom: none; }
     .fs-row:hover { background: var(--primary-soft); }
@@ -351,6 +431,19 @@
     .fs-name {
       overflow: hidden;
       text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+      flex: 1;
+    }
+    .fs-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .fs-size {
+      font-size: 12px;
+      color: var(--text-sub);
       white-space: nowrap;
     }
     .selected-pills {
@@ -369,12 +462,14 @@
       color: var(--primary);
       font-size: 12px;
       max-width: 100%;
+      min-width: 0;
     }
     .pill span {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      max-width: 280px;
+      min-width: 0;
+      max-width: 100%;
     }
     .pill button {
       border: none;
@@ -383,6 +478,7 @@
       cursor: pointer;
       font-weight: 700;
       padding: 0 2px;
+      flex-shrink: 0;
     }
 
     .history-list { display: flex; flex-direction: column; gap: 9px; }
@@ -391,6 +487,7 @@
       border: 1px solid var(--border);
       border-radius: 11px;
       background: var(--card-muted);
+      overflow-wrap: anywhere;
     }
     .history-top {
       display: flex;
@@ -428,6 +525,79 @@
       box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
       z-index: 999;
       display: none;
+      max-width: calc(100vw - 32px);
+      overflow-wrap: anywhere;
+    }
+    .mode-switch {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .send-footer {
+      margin-top: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .send-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    @media (max-width: 600px) {
+      .layout {
+        padding: 10px 10px 28px;
+      }
+      .topbar {
+        padding: 12px;
+        gap: 10px;
+      }
+      .logo-circle {
+        width: 34px;
+        height: 34px;
+        font-size: 15px;
+      }
+      .brand-title {
+        font-size: 15px;
+      }
+      .tabs {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .tab-btn {
+        padding: 7px 6px;
+        font-size: 12px;
+        text-align: center;
+      }
+      .card {
+        padding: 13px 12px;
+        margin-bottom: 12px;
+      }
+      .stat-grid {
+        grid-template-columns: 1fr;
+        gap: 8px;
+      }
+      .fs-row {
+        padding: 8px 9px;
+      }
+      .fs-size {
+        display: none;
+      }
+      .send-actions {
+        width: 100%;
+      }
+      .send-actions .btn-primary {
+        flex: 1;
+      }
+      .toast {
+        left: 16px;
+        right: 16px;
+        bottom: 16px;
+        text-align: center;
+      }
     }
   </style>
 </head>
@@ -559,9 +729,9 @@
 
             <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
               <div class="form-label" style="font-size:12px;">跨网段 / 手动输入 IP 直连探测</div>
-              <div style="display:flex; gap:6px;">
+              <div class="inline-row">
                 <input class="input" id="probeHost" placeholder="例如 192.168.1.25" />
-                <input class="input" id="probePort" style="width:84px;" value="53317" />
+                <input class="input" id="probePort" style="width:74px; flex:0 0 74px;" value="53317" />
                 <button class="btn btn-sm" onclick="probeManualIp()">探测</button>
               </div>
             </div>
@@ -576,7 +746,7 @@
           <div class="card">
             <div class="card-header">
               <h3 class="card-title">2. 选择发送内容</h3>
-              <div style="display:flex; gap:6px;">
+              <div class="mode-switch">
                 <button class="btn btn-sm btn-primary" id="modeFilesBtn" onclick="setSendMode('files')">NAS 文件/文件夹</button>
                 <button class="btn btn-sm" id="modeTextBtn" onclick="setSendMode('text')">文本消息</button>
               </div>
@@ -597,9 +767,9 @@
 
               <div id="selectedPills" class="selected-pills"></div>
 
-              <div style="margin-top:14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+              <div class="send-footer">
                 <span id="selectedSummary" style="font-size:12px; color:var(--text-sub);">尚未选择文件或文件夹</span>
-                <div style="display:flex; gap:8px;">
+                <div class="send-actions">
                   <button class="btn btn-sm" onclick="clearSelectedFiles()">清空已选</button>
                   <button class="btn btn-primary" onclick="submitSendFiles()">立即发送到选中设备</button>
                 </div>
@@ -657,7 +827,7 @@
 
             <div class="form-row">
               <label class="form-label">文件接收保存目录</label>
-              <div style="display:flex; gap:6px;">
+              <div class="inline-row inline-row-wrap">
                 <input class="input" id="cfgDest" />
                 <button class="btn btn-sm" onclick="useCurrentBrowseAsDest()">填入当前浏览目录</button>
               </div>
@@ -713,11 +883,13 @@
     const rawPath = window.location.pathname.replace(/\/index\.html$/, '').replace(/\/+$/, '');
     const API_BASE = rawPath;
 
+    const LAST_BROWSE_KEY = 'localsend_fnos_last_browse_dir';
     let latestState = null;
     let selectedFp = null;
     let selectedPaths = [];
     let currentBrowseDir = '';
     let parentBrowseDir = null;
+    let fsRootsCache = [];
     let settingsDirty = false;
     let lastNoticeSeen = null;
 
@@ -734,8 +906,28 @@
     function switchTab(name) {
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
       document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
-      if (name === 'send' && !currentBrowseDir) {
-        loadFsRootsAndList();
+      if (name === 'send') {
+        loadFsRootsAndList(!!currentBrowseDir);
+      }
+    }
+
+    function getRememberedBrowseDir() {
+      const serverPath = latestState?.self_info?.last_browse_dir;
+      if (serverPath) return serverPath;
+      try {
+        return localStorage.getItem(LAST_BROWSE_KEY) || '';
+      } catch (_) {
+        return '';
+      }
+    }
+
+    function saveRememberedBrowseDir(path) {
+      if (!path) return;
+      try {
+        localStorage.setItem(LAST_BROWSE_KEY, path);
+      } catch (_) {}
+      if (latestState?.self_info) {
+        latestState.self_info.last_browse_dir = path;
       }
     }
 
@@ -843,11 +1035,15 @@
       };
       document.getElementById('ovAutoAccept').textContent =
         (autoMap[info.auto_accept] || info.auto_accept) + (info.has_pin ? ' + PIN 校验' : '');
-      const onlineCount = (data.devices || []).filter(d => d.online).length;
-      document.getElementById('ovDeviceCount').textContent = `${onlineCount} 台在线 / 共 ${(data.devices || []).length} 台记录`;
+      const onlineCount = (data.devices || []).length;
+      const pairedCount = (data.paired_devices || []).length;
+      document.getElementById('ovDeviceCount').textContent =
+        pairedCount > 0 ? `${onlineCount} 台在线 / ${pairedCount} 台已配对` : `${onlineCount} 台在线`;
 
       document.getElementById('btnQuickScan').disabled = info.scanning;
+      document.getElementById('btnQuickScan').textContent = info.scanning ? '扫描中…' : '刷新局域网设备';
       document.getElementById('btnSendScan').disabled = info.scanning;
+      document.getElementById('btnSendScan').textContent = info.scanning ? '扫描中…' : '重新扫描';
 
       // Pending approval
       const pCard = document.getElementById('pendingCard');
@@ -898,7 +1094,7 @@
 
       renderDevices(data.devices || []);
       renderHistory(data.history || []);
-      renderSettings(info, data.devices || []);
+      renderSettings(info, data.paired_devices || []);
     }
 
     function deviceIcon(type) {
@@ -913,26 +1109,24 @@
     function renderDevices(devices) {
       const container = document.getElementById('deviceList');
       if (!devices.length) {
-        container.innerHTML = '<div class="empty">暂未发现设备。请确保手机或电脑与飞牛 NAS 处于同一局域网并打开 LocalSend。</div>';
+        selectedFp = null;
+        container.innerHTML = '<div class="empty">当前没有在线设备。请确保手机或电脑与飞牛 NAS 处于同一局域网并打开 LocalSend，然后点击「重新扫描」。</div>';
         return;
       }
       if (!selectedFp || !devices.some(d => d.fingerprint === selectedFp)) {
-        const firstOnline = devices.find(d => d.online) || devices[0];
-        selectedFp = firstOnline ? firstOnline.fingerprint : null;
+        selectedFp = devices[0].fingerprint;
       }
       container.innerHTML = devices.map(d => {
         const sel = d.fingerprint === selectedFp ? 'selected' : '';
-        const off = d.online ? '' : 'offline';
         const model = d.device_model ? ` · ${esc(d.device_model)}` : '';
         return `
-          <div class="device-item ${sel} ${off}" onclick="selectDevice('${esc(d.fingerprint)}')">
-            <div style="font-size:20px;">${deviceIcon(d.device_type)}</div>
+          <div class="device-item ${sel}" onclick="selectDevice('${esc(d.fingerprint)}')">
+            <div style="font-size:20px; flex-shrink:0;">${deviceIcon(d.device_type)}</div>
             <div class="device-meta">
               <div class="device-name">
                 <span>${esc(d.alias)}</span>
                 <span class="badge badge-primary">${esc(d.short_fingerprint)}</span>
                 ${d.paired ? '<span class="badge badge-ok">已配对</span>' : ''}
-                ${!d.online ? '<span class="badge badge-warn">离线</span>' : ''}
               </div>
               <div class="device-addr">${esc(d.host)}:${d.port}${model}</div>
             </div>
@@ -1005,7 +1199,7 @@
       );
     }
 
-    function renderSettings(info, devices) {
+    function renderSettings(info, pairedDevices) {
       document.getElementById('infoVersion').textContent = `v${info.version}`;
       document.getElementById('infoFullFp').textContent = info.fingerprint;
       document.getElementById('infoGwPrefix').textContent = info.gateway_prefix;
@@ -1022,25 +1216,30 @@
       }
 
       const quick = document.getElementById('cfgShareQuick');
-      if (info.share_paths && info.share_paths.length) {
-        quick.innerHTML = info.share_paths.map(p =>
-          `<button class="btn btn-sm" type="button" onclick="setDestInput('${esc(p)}')">使用共享目录: ${esc(p)}</button>`
+      const quickDirs = [];
+      for (const p of (info.share_paths || [])) quickDirs.push({ label: '共享', path: p });
+      for (const p of (info.authorized_paths || [])) {
+        if (!quickDirs.some(q => q.path === p)) quickDirs.push({ label: '授权', path: p });
+      }
+      if (quickDirs.length) {
+        quick.innerHTML = quickDirs.map(item =>
+          `<button class="btn btn-sm fs-root-btn" type="button" title="${esc(item.path)}" onclick="setDestInput('${esc(item.path)}')">${esc(item.label)}: ${esc(item.path)}</button>`
         ).join('');
       } else {
         quick.innerHTML = '';
       }
 
-      const paired = devices.filter(d => d.paired);
       const pBox = document.getElementById('pairedList');
-      if (!paired.length) {
+      if (!pairedDevices.length) {
         pBox.innerHTML = '<div class="empty">暂无已信任配对设备。在手动确认接收时点击「接受并信任配对」即可添加。</div>';
       } else {
-        pBox.innerHTML = paired.map(d => `
-          <div class="device-item" style="cursor:default;">
+        pBox.innerHTML = pairedDevices.map(d => `
+          <div class="device-item ${d.online ? '' : 'offline'}" style="cursor:default;">
             <div class="device-meta">
               <div class="device-name">
                 <span>${esc(d.alias)}</span>
                 <span class="badge badge-primary">${esc(d.short_fingerprint)}</span>
+                ${d.online ? '<span class="badge badge-ok">在线</span>' : '<span class="badge badge-warn">离线</span>'}
               </div>
               <div class="device-addr">${esc(d.host)}:${d.port}</div>
             </div>
@@ -1126,43 +1325,73 @@
       document.getElementById('modeTextBtn').classList.toggle('btn-primary', !isFiles);
     }
 
-    async function loadFsRootsAndList() {
+    function fsRootIcon(kind) {
+      switch (kind) {
+        case 'authorized': return '🔑';
+        case 'dest': return '📥';
+        case 'share': return '📂';
+        case 'volume': return '💽';
+        default: return '📁';
+      }
+    }
+
+    function renderFsRoots() {
+      const rBox = document.getElementById('fsRoots');
+      const buttons = fsRootsCache.map(r => {
+        const active = currentBrowseDir && r.path === currentBrowseDir ? 'active' : '';
+        const kindCls = r.kind ? `kind-${r.kind}` : '';
+        return `<button class="btn btn-sm fs-root-btn ${kindCls} ${active}" title="${esc(r.path)}" onclick="browsePath('${esc(r.path)}')">${fsRootIcon(r.kind)} ${esc(r.label)}</button>`;
+      });
+      buttons.push(`<button class="btn btn-sm" title="重新检测飞牛授权目录" onclick="loadFsRootsAndList(true)">↻ 刷新目录</button>`);
+      rBox.innerHTML = buttons.join('');
+    }
+
+    async function loadFsRootsAndList(rootsOnly) {
       try {
-        const roots = await apiGet('/api/fs/roots');
-        const rBox = document.getElementById('fsRoots');
-        rBox.innerHTML = roots.map(r =>
-          `<button class="btn btn-sm" onclick="browsePath('${esc(r.path)}')">📁 ${esc(r.label)}</button>`
-        ).join('');
-        const initial = roots[0]?.path || latestState?.self_info?.destination || '';
-        await browsePath(initial);
+        fsRootsCache = await apiGet('/api/fs/roots');
+        renderFsRoots();
+        if (rootsOnly && currentBrowseDir) {
+          return;
+        }
+        const remembered = getRememberedBrowseDir();
+        const fallback = fsRootsCache[0]?.path || latestState?.self_info?.destination || '';
+        const target = remembered || fallback;
+        if (target) {
+          const ok = await browsePath(target, remembered ? { silentFallback: fallback } : undefined);
+          if (!ok && fallback && fallback !== target) {
+            await browsePath(fallback);
+          }
+        }
       } catch (err) {
         showToast(err.message);
       }
     }
 
-    async function browsePath(path) {
+    async function browsePath(path, opts) {
       try {
         const q = path ? `?path=${encodeURIComponent(path)}` : '';
         const data = await apiGet('/api/fs/list' + q);
         currentBrowseDir = data.current;
         parentBrowseDir = data.parent;
         document.getElementById('fsPathInput').value = data.current;
+        saveRememberedBrowseDir(data.current);
+        renderFsRoots();
 
         const box = document.getElementById('fsEntries');
         if (!data.entries.length) {
           box.innerHTML = '<div class="empty">该目录为空</div>';
-          return;
+          return true;
         }
         box.innerHTML = data.entries.map(e => {
           const checked = selectedPaths.includes(e.path);
           return `
             <div class="fs-row">
               <div class="fs-left" onclick="${e.is_dir ? `browsePath('${esc(e.path)}')` : `toggleSelectPath('${esc(e.path)}')`}">
-                <span>${e.is_dir ? '📁' : '📄'}</span>
+                <span style="flex-shrink:0;">${e.is_dir ? '📁' : '📄'}</span>
                 <span class="fs-name" title="${esc(e.path)}">${esc(e.name)}</span>
               </div>
-              <div style="display:flex; align-items:center; gap:10px; flex-shrink:0;">
-                <span style="font-size:12px; color:var(--text-sub);">${e.is_dir ? '文件夹' : formatBytes(e.size)}</span>
+              <div class="fs-right">
+                <span class="fs-size">${e.is_dir ? '文件夹' : formatBytes(e.size)}</span>
                 <button class="btn btn-sm ${checked ? 'btn-primary' : ''}" onclick="toggleSelectPath('${esc(e.path)}')">
                   ${checked ? '已选 ✓' : '选择'}
                 </button>
@@ -1170,8 +1399,13 @@
             </div>
           `;
         }).join('');
+        return true;
       } catch (err) {
+        if (opts && opts.silentFallback) {
+          return false;
+        }
         showToast(err.message);
+        return false;
       }
     }
 

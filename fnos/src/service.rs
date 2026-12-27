@@ -3,14 +3,14 @@
 
 use crate::storage::{
     AppConfig, AutoAcceptMode, HistoryRecord, HistoryStore, Identity, PairedChannel, PairedDevices,
-    TransferDirection, TransferStatus, create_safe_unique_file, discover_share_paths,
-    unix_timestamp_secs,
+    TransferDirection, TransferStatus, create_safe_unique_file, discover_authorized_paths,
+    discover_share_paths, unix_timestamp_secs,
 };
 use bytes::Bytes;
 use futures_util::StreamExt;
 use localsend::discovery::{
     DEFAULT_DISCOVERY_TIMEOUT, DeviceChannel, DeviceIdentity, DiscoveredDevice, DiscoveryConfig,
-    DiscoveryEvent, DiscoveryHandle, HttpChannel, StatefulDevice,
+    DiscoveryEvent, DiscoveryHandle, HttpChannel, Outbound, StatefulDevice,
 };
 use localsend::http::client::ClientError;
 use localsend::http::client::v2::LsHttpClientV2;
@@ -67,6 +67,8 @@ pub struct SelfInfoDto {
     pub gateway_prefix: String,
     pub socket_path: Option<String>,
     pub share_paths: Vec<String>,
+    pub authorized_paths: Vec<String>,
+    pub last_browse_dir: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -119,7 +121,10 @@ pub struct ActiveTransferDto {
 #[derive(Clone, Debug, Serialize)]
 pub struct ApiSnapshot {
     pub self_info: SelfInfoDto,
+    /// Only currently online devices (stale/offline peers are pruned on rescan or failed dial).
     pub devices: Vec<DeviceDto>,
+    /// All trusted paired devices (both online and offline) for management in Settings.
+    pub paired_devices: Vec<DeviceDto>,
     pub pending_receive: Option<PendingReceiveDto>,
     pub active_receive: Option<ActiveTransferDto>,
     pub active_send: Option<ActiveTransferDto>,
@@ -183,6 +188,9 @@ pub enum ServiceCommand {
     ClearHistory {
         reply: oneshot::Sender<()>,
     },
+    SetLastBrowseDir {
+        path: String,
+    },
     Shutdown {
         reply: oneshot::Sender<()>,
     },
@@ -215,6 +223,9 @@ impl ServiceHandle {
 enum InternalEvent {
     Server(ServerEventV2),
     Discovery(DiscoveryEvent),
+    ScanPeerAlive {
+        device: StatefulDevice,
+    },
     DiscoveryFinished,
     ReceiveFileDone {
         session_id: String,
@@ -403,6 +414,11 @@ pub struct RuntimeMeta {
     pub socket_path: Option<PathBuf>,
 }
 
+struct LivePeer {
+    dto: DeviceDto,
+    last_seen: Instant,
+}
+
 pub async fn start_service(meta: RuntimeMeta) -> anyhow::Result<ServiceHandle> {
     let config = AppConfig::load_or_init(&meta.config_dir, &meta.data_dir)?;
     let identity = Arc::new(Identity::load_or_generate(
@@ -425,7 +441,9 @@ pub async fn start_service(meta: RuntimeMeta) -> anyhow::Result<ServiceHandle> {
         paired,
         history,
         network,
+        online_devices: BTreeMap::new(),
         scanning: false,
+        scan_started_at: None,
         pending: None,
         receive: None,
         send: None,
@@ -551,7 +569,9 @@ struct ServiceActor {
     paired: PairedDevices,
     history: HistoryStore,
     network: RunningNetwork,
+    online_devices: BTreeMap<String, LivePeer>,
     scanning: bool,
+    scan_started_at: Option<Instant>,
     pending: Option<PendingReceiveState>,
     receive: Option<ReceiveSessionState>,
     send: Option<SendSessionState>,
@@ -636,7 +656,9 @@ impl ServiceActor {
                             PairedChannel::channels_of(&stored),
                         );
                     }
-                    stateful_to_dto(&stored, is_paired)
+                    let dto = stateful_to_dto(&stored, is_paired);
+                    self.mark_peer_online(dto.clone());
+                    dto
                 });
                 let _ = reply.send(dto_res);
             }
@@ -689,6 +711,15 @@ impl ServiceActor {
                 self.history.clear();
                 let _ = reply.send(());
             }
+            ServiceCommand::SetLastBrowseDir { path } => {
+                let trimmed = path.trim();
+                if !trimmed.is_empty() && self.config.last_browse_dir.as_deref() != Some(trimmed) {
+                    self.config.last_browse_dir = Some(trimmed.to_string());
+                    if let Err(err) = self.config.save(&self.meta.config_dir) {
+                        tracing::warn!("Could not persist last_browse_dir: {err:#}");
+                    }
+                }
+            }
             ServiceCommand::Shutdown { reply } => {
                 self.network.stop().await;
                 let _ = reply.send(());
@@ -729,6 +760,7 @@ impl ServiceActor {
             pin: req.pin,
             save_messages_as_file: req.save_messages_as_file,
             admin_port: req.admin_port,
+            last_browse_dir: self.config.last_browse_dir.clone(),
         };
         new_cfg.normalize();
 
@@ -769,28 +801,141 @@ impl ServiceActor {
         Ok(())
     }
 
+    fn mark_peer_online(&mut self, mut dto: DeviceDto) {
+        if dto.fingerprint == self.identity.fingerprint {
+            return;
+        }
+        dto.online = true;
+        dto.paired = self.paired.contains(&dto.fingerprint);
+        self.online_devices.insert(
+            dto.fingerprint.clone(),
+            LivePeer {
+                dto,
+                last_seen: Instant::now(),
+            },
+        );
+    }
+
+    fn mark_inbound_dto_online(&mut self, host: String, info: &RegisterDtoV2, verified: bool) {
+        if info.fingerprint == self.identity.fingerprint {
+            return;
+        }
+        let device_type = match &info.device_type {
+            Some(localsend::model::discovery::DeviceType::Mobile) => "mobile",
+            Some(localsend::model::discovery::DeviceType::Desktop) => "desktop",
+            Some(localsend::model::discovery::DeviceType::Web) => "web",
+            Some(localsend::model::discovery::DeviceType::Headless) => "headless",
+            Some(localsend::model::discovery::DeviceType::Server) => "server",
+            None => "desktop",
+        }
+        .to_string();
+
+        self.mark_peer_online(DeviceDto {
+            fingerprint: info.fingerprint.clone(),
+            short_fingerprint: short_fp(&info.fingerprint),
+            alias: sanitize_single_line(&info.alias),
+            device_model: info.device_model.as_deref().map(sanitize_single_line),
+            device_type,
+            host,
+            port: info.port,
+            protocol: info.protocol.as_str().to_string(),
+            paired: self.paired.contains(&info.fingerprint),
+            online: true,
+            verified,
+        });
+    }
+
+    fn collect_probe_channels(&self) -> Vec<HttpChannel> {
+        let mut channels = Vec::new();
+        let mut push_unique = |ch: HttpChannel| {
+            if !channels.contains(&ch) {
+                channels.push(ch);
+            }
+        };
+
+        for peer in self.online_devices.values() {
+            let proto = if peer.dto.protocol.eq_ignore_ascii_case("http") {
+                ProtocolType::Http
+            } else {
+                ProtocolType::Https
+            };
+            push_unique(HttpChannel {
+                host: peer.dto.host.clone(),
+                port: peer.dto.port,
+                protocol: proto,
+            });
+        }
+        for ch in self.paired.known_http_channels() {
+            push_unique(ch);
+        }
+        for stored in self.network.discovery.devices() {
+            for ch in stored.get_ranked_channels() {
+                if let Some(http) = ch.http() {
+                    push_unique(http.clone());
+                }
+            }
+        }
+        channels
+    }
+
+    fn prune_stale_devices(&mut self, started: Instant) {
+        let mut protected = HashSet::new();
+        if let Some(rx) = &self.receive {
+            protected.insert(rx.sender.fingerprint.clone());
+        }
+        if let Some(pending) = &self.pending {
+            protected.insert(pending.sender.fingerprint.clone());
+        }
+        self.online_devices
+            .retain(|fp, peer| peer.last_seen >= started || protected.contains(fp));
+    }
+
     fn trigger_staged_discovery(&mut self) {
         if self.scanning {
             return;
         }
         self.scanning = true;
+        self.scan_started_at = Some(Instant::now());
+
         let discovery = self.network.discovery.clone();
-        let known_channels = self.paired.known_http_channels();
+        let probe_channels = self.collect_probe_channels();
         let port = self.identity.port;
         let tx = self.internal_tx.clone();
         let interface_ips =
             local_interface_addresses(&InterfaceFilter::default()).unwrap_or_default();
 
         tokio::spawn(async move {
-            let _ = discovery
-                .discover_staged(
-                    known_channels,
-                    interface_ips,
-                    port,
-                    ProtocolType::Https,
-                    Duration::from_secs(1),
-                )
-                .await;
+            // 1. Simultaneously announce via multicast and actively re-probe all known/online peers.
+            let announce_fut = discovery.announce();
+            let probe_fut = async {
+                if let Ok(found) = discovery.discover_known_http_channels(probe_channels).await {
+                    for dev in found {
+                        let _ = tx.send(InternalEvent::ScanPeerAlive { device: dev }).await;
+                    }
+                }
+            };
+            tokio::join!(announce_fut, probe_fut);
+
+            // 2. Give multicast peers a short window to respond to our HTTP server.
+            tokio::time::sleep(Duration::from_millis(800)).await;
+
+            // 3. Always run a subnet scan on manual/staged refresh so newly opened devices
+            //    are discovered even on Wi-Fi networks that filter multicast traffic.
+            let mut scan_tasks = Vec::new();
+            for ip in interface_ips {
+                let d = discovery.clone();
+                scan_tasks.push(async move { d.scan_subnet(ip, port, ProtocolType::Https).await });
+            }
+            for found in futures_util::future::join_all(scan_tasks)
+                .await
+                .into_iter()
+                .flatten()
+            {
+                for dev in found {
+                    let _ = tx.send(InternalEvent::ScanPeerAlive { device: dev }).await;
+                }
+            }
+
             let _ = tx.send(InternalEvent::DiscoveryFinished).await;
         });
     }
@@ -799,22 +944,62 @@ impl ServiceActor {
         match ev {
             InternalEvent::DiscoveryFinished => {
                 self.scanning = false;
+                if let Some(started) = self.scan_started_at.take() {
+                    let before = self.online_devices.len();
+                    self.prune_stale_devices(started);
+                    let removed = before.saturating_sub(self.online_devices.len());
+                    let now_count = self.online_devices.len();
+                    if removed > 0 {
+                        self.last_notice = Some(format!(
+                            "扫描完成：当前 {now_count} 台设备在线，已移除 {removed} 台离线设备"
+                        ));
+                    } else {
+                        self.last_notice = Some(format!("扫描完成：当前 {now_count} 台设备在线"));
+                    }
+                }
+            }
+            InternalEvent::ScanPeerAlive { device } => {
+                let fp = device.device.fingerprint.clone();
+                let is_paired = self.paired.contains(&fp);
+                if is_paired {
+                    let _ = self.paired.update(
+                        &fp,
+                        &sanitize_single_line(&device.device.alias),
+                        PairedChannel::channels_of(&device),
+                    );
+                }
+                let dto = stateful_to_dto(&device, is_paired);
+                self.mark_peer_online(dto);
             }
             InternalEvent::Discovery(disc_ev) => match disc_ev {
                 DiscoveryEvent::Discovered { device } | DiscoveryEvent::Updated { device } => {
-                    if self.paired.contains(&device.fingerprint)
-                        && let Some(stored) =
-                            self.network.discovery.device_by_fingerprint(&device.fingerprint)
-                    {
-                        let _ = self.paired.update(
-                            &device.fingerprint,
-                            &sanitize_single_line(&stored.device.alias),
-                            PairedChannel::channels_of(&stored),
-                        );
+                    let fp = device.fingerprint.clone();
+                    if let Some(stored) = self.network.discovery.device_by_fingerprint(&fp) {
+                        let is_paired = self.paired.contains(&fp);
+                        if is_paired {
+                            let _ = self.paired.update(
+                                &fp,
+                                &sanitize_single_line(&stored.device.alias),
+                                PairedChannel::channels_of(&stored),
+                            );
+                        }
+                        let best_failed = stored
+                            .get_best_channel()
+                            .and_then(|ch| stored.channels.get(ch))
+                            .is_some_and(|st| {
+                                matches!(st.outbound, Outbound::Failed(_)) && st.inbound.is_none()
+                            });
+                        if best_failed {
+                            self.online_devices.remove(&fp);
+                        } else {
+                            let dto = stateful_to_dto(&stored, is_paired);
+                            self.mark_peer_online(dto);
+                        }
                     }
                 }
                 DiscoveryEvent::Unreachable { device, error } => {
                     tracing::debug!("Unreachable peer {}: {error}", device.alias);
+                    self.online_devices.remove(&device.fingerprint);
                 }
                 DiscoveryEvent::MulticastFailed => {
                     self.last_notice = Some("组播监听异常中断，仍可通过子网扫描与直连收发".to_string());
@@ -832,6 +1017,9 @@ impl ServiceActor {
                 channel,
                 result,
             } => {
+                if result.is_err() {
+                    self.online_devices.remove(&fingerprint);
+                }
                 self.network
                     .discovery
                     .report_outbound(&fingerprint, channel, result);
@@ -909,6 +1097,7 @@ impl ServiceActor {
     fn handle_server_event(&mut self, event: ServerEventV2) {
         match event {
             ServerEventV2::Register { ip, info } => {
+                self.mark_inbound_dto_online(ip.to_string(), &info, true);
                 self.observe_peer_inbound(ip.to_string(), info);
             }
             ServerEventV2::PrepareUpload {
@@ -924,6 +1113,7 @@ impl ServiceActor {
                 }
                 let verified = sender_fingerprint.is_some();
                 if verified {
+                    self.mark_inbound_dto_online(ip.to_string(), &info, true);
                     self.observe_peer_inbound(ip.to_string(), info.clone());
                 }
 
@@ -1495,29 +1685,41 @@ impl ServiceActor {
     }
 
     fn build_snapshot(&self) -> ApiSnapshot {
-        let mut device_map: BTreeMap<String, DeviceDto> = BTreeMap::new();
+        // Send-target list: ONLY currently online peers (stale/offline devices are pruned).
+        let mut devices: Vec<DeviceDto> = self
+            .online_devices
+            .values()
+            .map(|peer| {
+                let mut dto = peer.dto.clone();
+                dto.online = true;
+                dto.paired = self.paired.contains(&dto.fingerprint);
+                dto
+            })
+            .collect();
+        devices.sort_by(|a, b| {
+            b.paired
+                .cmp(&a.paired)
+                .then_with(|| a.alias.to_lowercase().cmp(&b.alias.to_lowercase()))
+        });
 
-        for stored in self.network.discovery.devices() {
-            let fp = stored.device.fingerprint.clone();
-            let is_paired = self.paired.contains(&fp);
-            device_map.insert(fp, stateful_to_dto(&stored, is_paired));
-        }
-
-        for (fp, paired_dev) in self.paired.iter() {
-            if !device_map.contains_key(fp) {
-                let (host, port, protocol) = paired_dev
-                    .channels
-                    .first()
-                    .map(|c| {
-                        (
-                            c.host.clone(),
-                            c.port,
-                            c.protocol.as_str().to_string(),
-                        )
-                    })
-                    .unwrap_or_else(|| ("离线".to_string(), DEFAULT_PORT, "https".to_string()));
-                device_map.insert(
-                    fp.clone(),
+        // Trusted paired devices list for Settings (includes offline ones so users can unpair).
+        let mut paired_devices: Vec<DeviceDto> = self
+            .paired
+            .iter()
+            .map(|(fp, paired_dev)| {
+                if let Some(live) = self.online_devices.get(fp) {
+                    let mut dto = live.dto.clone();
+                    dto.paired = true;
+                    dto.online = true;
+                    dto
+                } else {
+                    let (host, port, protocol) = paired_dev
+                        .channels
+                        .first()
+                        .map(|c| (c.host.clone(), c.port, c.protocol.as_str().to_string()))
+                        .unwrap_or_else(|| {
+                            ("离线".to_string(), DEFAULT_PORT, "https".to_string())
+                        });
                     DeviceDto {
                         fingerprint: fp.clone(),
                         short_fingerprint: short_fp(fp),
@@ -1530,16 +1732,13 @@ impl ServiceActor {
                         paired: true,
                         online: false,
                         verified: true,
-                    },
-                );
-            }
-        }
-
-        let mut devices: Vec<DeviceDto> = device_map.into_values().collect();
-        devices.sort_by(|a, b| {
+                    }
+                }
+            })
+            .collect();
+        paired_devices.sort_by(|a, b| {
             b.online
                 .cmp(&a.online)
-                .then_with(|| b.paired.cmp(&a.paired))
                 .then_with(|| a.alias.to_lowercase().cmp(&b.alias.to_lowercase()))
         });
 
@@ -1596,6 +1795,11 @@ impl ServiceActor {
             .map(|p| p.to_string_lossy().into_owned())
             .collect();
 
+        let authorized_paths = discover_authorized_paths()
+            .into_iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+
         let self_info = SelfInfoDto {
             version: env!("CARGO_PKG_VERSION"),
             alias: self.config.alias.clone(),
@@ -1623,11 +1827,14 @@ impl ServiceActor {
                 .as_ref()
                 .map(|p| p.to_string_lossy().into_owned()),
             share_paths,
+            authorized_paths,
+            last_browse_dir: self.config.last_browse_dir.clone(),
         };
 
         ApiSnapshot {
             self_info,
             devices,
+            paired_devices,
             pending_receive,
             active_receive,
             active_send,

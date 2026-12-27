@@ -7,7 +7,7 @@
 use crate::service::{
     ApiSnapshot, DeviceDto, PendingAction, ServiceCommand, ServiceHandle, UpdateConfigRequest,
 };
-use crate::storage::discover_share_paths;
+use crate::storage::{discover_authorized_paths, discover_share_paths};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
@@ -438,53 +438,90 @@ async fn clear_history_handler(State(state): State<WebAppState>) -> Response {
     json_ok()
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Debug, Serialize)]
 struct FsRootDto {
     label: String,
     path: String,
+    kind: &'static str,
 }
 
-fn push_unique_root(roots: &mut Vec<FsRootDto>, label: String, path: PathBuf) {
-    if path.exists() {
-        let s = path.to_string_lossy().into_owned();
-        if !roots.iter().any(|r| r.path == s) {
-            roots.push(FsRootDto { label, path: s });
-        }
+fn folder_basename(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| path.to_string_lossy().into_owned())
+}
+
+fn push_unique_root(
+    roots: &mut Vec<FsRootDto>,
+    seen_canon: &mut Vec<PathBuf>,
+    label: String,
+    path: PathBuf,
+    kind: &'static str,
+) {
+    if !path.is_dir() {
+        return;
     }
+    let canon = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+    if seen_canon.contains(&canon) {
+        return;
+    }
+    seen_canon.push(canon);
+    roots.push(FsRootDto {
+        label,
+        path: path.to_string_lossy().into_owned(),
+        kind,
+    });
 }
 
 async fn fs_roots_handler(State(state): State<WebAppState>) -> Json<Vec<FsRootDto>> {
     let snap = state.service.snapshot();
     let mut roots = Vec::new();
+    let mut seen_canon = Vec::new();
 
+    // 1. Default receive destination
     push_unique_root(
         &mut roots,
+        &mut seen_canon,
         "接收目录".to_string(),
         PathBuf::from(&snap.self_info.destination),
+        "dest",
     );
 
-    for (idx, share) in discover_share_paths().into_iter().enumerate() {
-        let label = if idx == 0 {
-            "应用共享目录".to_string()
-        } else {
-            format!("共享目录 #{}", idx + 1)
-        };
-        push_unique_root(&mut roots, label, share);
+    // 2. App-declared data-share paths (`TRIM_DATA_SHARE_PATHS` & `/var/apps/localsend/share/*`)
+    for share in discover_share_paths() {
+        let name = folder_basename(&share);
+        push_unique_root(
+            &mut roots,
+            &mut seen_canon,
+            format!("共享: {name}"),
+            share,
+            "share",
+        );
     }
 
-    let app_share_root = PathBuf::from("/var/apps/localsend/share");
-    if app_share_root.is_dir() {
-        push_unique_root(&mut roots, "应用挂载点".to_string(), app_share_root);
+    // 3. User-authorized directories granted in fnOS App Center (`TRIM_DATA_ACCESSIBLE_PATHS`)
+    for auth_dir in discover_authorized_paths() {
+        let name = folder_basename(&auth_dir);
+        push_unique_root(
+            &mut roots,
+            &mut seen_canon,
+            format!("授权: {name}"),
+            auth_dir,
+            "authorized",
+        );
     }
 
-    // fnOS storage volumes (/vol1 .. /vol16) when authorized for this app user
+    // 4. Readable fnOS storage volumes (/vol1 .. /vol16) when accessible to this app user
     for vol_idx in 1..=16 {
         let vol = PathBuf::from(format!("/vol{vol_idx}"));
         if vol.is_dir() && std::fs::read_dir(&vol).is_ok() {
             push_unique_root(
                 &mut roots,
-                format!("存储空间 {vol_idx} (/vol{vol_idx})"),
+                &mut seen_canon,
+                format!("存储空间 {vol_idx}"),
                 vol,
+                "volume",
             );
         }
     }
@@ -492,14 +529,14 @@ async fn fs_roots_handler(State(state): State<WebAppState>) -> Json<Vec<FsRootDt
     for extra in ["/mnt", "/media"] {
         let p = PathBuf::from(extra);
         if p.is_dir() && std::fs::read_dir(&p).is_ok() {
-            push_unique_root(&mut roots, extra.to_string(), p);
+            push_unique_root(&mut roots, &mut seen_canon, extra.to_string(), p, "mount");
         }
     }
 
     if roots.is_empty()
         && let Ok(cwd) = std::env::current_dir()
     {
-        push_unique_root(&mut roots, "当前目录".to_string(), cwd);
+        push_unique_root(&mut roots, &mut seen_canon, "当前目录".to_string(), cwd, "mount");
     }
 
     Json(roots)
@@ -511,6 +548,8 @@ struct FsListQuery {
     path: Option<String>,
     #[serde(default)]
     show_hidden: bool,
+    #[serde(default)]
+    remember: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -534,13 +573,22 @@ async fn fs_list_handler(
     State(state): State<WebAppState>,
     Query(query): Query<FsListQuery>,
 ) -> Response {
+    let snap = state.service.snapshot();
     let target = query
         .path
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(state.service.snapshot().self_info.destination));
+        .unwrap_or_else(|| {
+            if let Some(last) = snap.self_info.last_browse_dir.as_deref() {
+                let pb = PathBuf::from(last);
+                if pb.is_dir() && !is_forbidden_system_path(&pb) && std::fs::read_dir(&pb).is_ok() {
+                    return pb;
+                }
+            }
+            PathBuf::from(snap.self_info.destination)
+        });
 
     if is_forbidden_system_path(&target) {
         return json_err(StatusCode::FORBIDDEN, "禁止浏览系统敏感目录");
@@ -558,6 +606,18 @@ async fn fs_list_handler(
             );
         }
     };
+
+    let current_str = target.to_string_lossy().into_owned();
+    if query.remember.unwrap_or(true)
+        && snap.self_info.last_browse_dir.as_deref() != Some(current_str.as_str())
+    {
+        let _ = state
+            .service
+            .send_cmd(ServiceCommand::SetLastBrowseDir {
+                path: current_str.clone(),
+            })
+            .await;
+    }
 
     let mut entries = Vec::new();
     for item in read_dir.flatten() {
@@ -606,7 +666,7 @@ async fn fs_list_handler(
         .map(|p| p.to_string_lossy().into_owned());
 
     Json(FsListResponse {
-        current: target.to_string_lossy().into_owned(),
+        current: current_str,
         parent,
         entries,
         truncated,
@@ -689,6 +749,7 @@ mod tests {
             pin: None,
             save_messages_as_file: false,
             admin_port: None,
+            last_browse_dir: None,
         };
         init_cfg.save(&cfg_dir).unwrap();
 
@@ -739,6 +800,42 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(root_health.status(), 200);
+
+        // 3. Listing a directory persists `last_browse_dir` server-side
+        let sub_dir = base.join("share").join("remembered");
+        std::fs::create_dir_all(&sub_dir).unwrap();
+        let encoded_path: String = sub_dir
+            .to_string_lossy()
+            .bytes()
+            .flat_map(|b| {
+                if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+                    vec![b as char]
+                } else {
+                    format!("%{b:02X}").chars().collect()
+                }
+            })
+            .collect();
+        let list_res = client
+            .get(format!(
+                "http://{addr}/app/localsend/api/fs/list?path={encoded_path}"
+            ))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(list_res.status(), 200);
+
+        // Subsequent call without `path` restores `last_browse_dir`
+        let restored_res = client
+            .get(format!("http://{addr}/app/localsend/api/fs/list"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(restored_res.status(), 200);
+        let restored_body: serde_json::Value = restored_res.json().await.unwrap();
+        assert_eq!(
+            restored_body["current"].as_str(),
+            Some(sub_dir.to_string_lossy().as_ref())
+        );
 
         let (tx, rx) = oneshot::channel();
         svc.send_cmd(ServiceCommand::Shutdown { reply: tx })

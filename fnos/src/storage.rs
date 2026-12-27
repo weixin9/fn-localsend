@@ -65,6 +65,9 @@ pub struct AppConfig {
     /// `None` disables the standalone TCP management port.
     #[serde(default)]
     pub admin_port: Option<u16>,
+    /// Last directory browsed in the Send tab file picker (remembered across reloads/devices).
+    #[serde(default)]
+    pub last_browse_dir: Option<String>,
 }
 
 impl AppConfig {
@@ -135,6 +138,7 @@ impl AppConfig {
             pin,
             save_messages_as_file: false,
             admin_port,
+            last_browse_dir: None,
         };
         cfg.normalize();
         cfg
@@ -158,6 +162,11 @@ impl AppConfig {
         if self.admin_port == Some(0) || self.admin_port == Some(self.port) {
             self.admin_port = None;
         }
+        self.last_browse_dir = self
+            .last_browse_dir
+            .take()
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty());
     }
 
     pub fn save(&self, config_dir: &Path) -> anyhow::Result<()> {
@@ -184,20 +193,71 @@ fn default_alias() -> String {
     }
 }
 
+fn parse_colon_paths(raw: &str) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    for part in raw.split(':').map(str::trim).filter(|s| !s.is_empty()) {
+        let pb = PathBuf::from(part);
+        if !paths.contains(&pb) {
+            paths.push(pb);
+        }
+    }
+    paths
+}
+
 pub fn discover_share_paths() -> Vec<PathBuf> {
     let mut paths = Vec::new();
+    let mut seen_canon = Vec::new();
+
+    let mut push_unique = |pb: PathBuf| {
+        if !pb.is_dir() {
+            return;
+        }
+        let canon = std::fs::canonicalize(&pb).unwrap_or_else(|_| pb.clone());
+        if !seen_canon.contains(&canon) {
+            seen_canon.push(canon);
+            paths.push(pb);
+        }
+    };
+
     if let Some(raw) = non_empty_env("TRIM_DATA_SHARE_PATHS") {
-        for part in raw.split(':').map(str::trim).filter(|s| !s.is_empty()) {
-            let pb = PathBuf::from(part);
-            if !paths.contains(&pb) {
-                paths.push(pb);
+        for pb in parse_colon_paths(&raw) {
+            push_unique(pb);
+        }
+    }
+
+    let var_share_root = PathBuf::from("/var/apps/localsend/share");
+    let var_share = var_share_root.join("LocalSend");
+    push_unique(var_share);
+
+    if let Ok(rd) = std::fs::read_dir(&var_share_root) {
+        let mut entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
+        entries.sort();
+        for entry in entries {
+            push_unique(entry);
+        }
+    }
+
+    paths
+}
+
+/// Discovers directories explicitly authorized by the user in fnOS App Center
+/// (`TRIM_DATA_ACCESSIBLE_PATHS`, colon-separated).
+pub fn discover_authorized_paths() -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    let mut seen_canon = Vec::new();
+
+    if let Some(raw) = non_empty_env("TRIM_DATA_ACCESSIBLE_PATHS") {
+        for pb in parse_colon_paths(&raw) {
+            if pb.is_dir() && std::fs::read_dir(&pb).is_ok() {
+                let canon = std::fs::canonicalize(&pb).unwrap_or_else(|_| pb.clone());
+                if !seen_canon.contains(&canon) {
+                    seen_canon.push(canon);
+                    paths.push(pb);
+                }
             }
         }
     }
-    let var_share = PathBuf::from("/var/apps/localsend/share/LocalSend");
-    if var_share.exists() && !paths.contains(&var_share) {
-        paths.push(var_share);
-    }
+
     paths
 }
 
@@ -658,5 +718,14 @@ mod tests {
             Some(AutoAcceptMode::PairedOnly)
         );
         assert_eq!(AutoAcceptMode::from_env_str("off"), Some(AutoAcceptMode::Off));
+    }
+
+    #[test]
+    fn parses_colon_separated_paths_and_dedups() {
+        let parsed = super::parse_colon_paths(" /vol1/a : /vol2/照片 : /vol1/a :: ");
+        assert_eq!(
+            parsed,
+            vec![PathBuf::from("/vol1/a"), PathBuf::from("/vol2/照片")]
+        );
     }
 }
