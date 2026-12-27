@@ -70,6 +70,12 @@ async fn main() -> anyhow::Result<()> {
 
     let gateway_prefix = web::normalize_gateway_prefix(&args.gateway_prefix);
 
+    tracing::info!(
+        "fnOS env: TRIM_DATA_SHARE_PATHS={:?}, TRIM_DATA_ACCESSIBLE_PATHS={:?}",
+        std::env::var("TRIM_DATA_SHARE_PATHS").ok(),
+        std::env::var("TRIM_DATA_ACCESSIBLE_PATHS").ok()
+    );
+
     let service = start_service(RuntimeMeta {
         config_dir,
         data_dir,

@@ -195,8 +195,17 @@ fn default_alias() -> String {
 
 fn parse_colon_paths(raw: &str) -> Vec<PathBuf> {
     let mut paths = Vec::new();
-    for part in raw.split(':').map(str::trim).filter(|s| !s.is_empty()) {
-        let pb = PathBuf::from(part);
+    for part in raw
+        .split([':', '\n', '\r'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let normalized = if part.len() > 1 {
+            part.trim_end_matches('/')
+        } else {
+            part
+        };
+        let pb = PathBuf::from(normalized);
         if !paths.contains(&pb) {
             paths.push(pb);
         }
@@ -240,23 +249,101 @@ pub fn discover_share_paths() -> Vec<PathBuf> {
     paths
 }
 
-/// Discovers directories explicitly authorized by the user in fnOS App Center
-/// (`TRIM_DATA_ACCESSIBLE_PATHS`, colon-separated).
-pub fn discover_authorized_paths() -> Vec<PathBuf> {
-    let mut paths = Vec::new();
-    let mut seen_canon = Vec::new();
+fn is_ignored_volume_entry(name: &str) -> bool {
+    name.starts_with('.')
+        || name == "lost+found"
+        || name == "@recycle"
+        || name == "@snapshot"
+        || name == "@thumb"
+        || name == "@tmp"
+        || name == "@docker"
+        || name == "@appcenter"
+        || name == "@appconf"
+        || name == "@appdata"
+        || name == "@appmeta"
+        || name == "@appshare"
+        || name == "@apptemp"
+}
 
-    if let Some(raw) = non_empty_env("TRIM_DATA_ACCESSIBLE_PATHS") {
-        for pb in parse_colon_paths(&raw) {
-            if pb.is_dir() && std::fs::read_dir(&pb).is_ok() {
-                let canon = std::fs::canonicalize(&pb).unwrap_or_else(|_| pb.clone());
-                if !seen_canon.contains(&canon) {
-                    seen_canon.push(canon);
-                    paths.push(pb);
+fn scan_authorized_subdirs_in_volumes(
+    volumes: &[PathBuf],
+    push_unique: &mut impl FnMut(PathBuf),
+) {
+    for vol in volumes {
+        let Ok(vol_rd) = std::fs::read_dir(vol) else {
+            continue;
+        };
+        let mut level1: Vec<(String, PathBuf)> = vol_rd
+            .flatten()
+            .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
+            .collect();
+        level1.sort_by(|a, b| a.0.cmp(&b.0));
+
+        for (name, path) in level1 {
+            if is_ignored_volume_entry(&name) || !path.is_dir() {
+                continue;
+            }
+            // fnOS user folders live under `/vol<N>/<uid>/<folder>` (e.g. `/vol1/1000/下载`),
+            // and team folders live under `/vol<N>/@team/<folder>`.
+            let is_user_or_team_root =
+                name == "@team" || (!name.is_empty() && name.bytes().all(|b| b.is_ascii_digit()));
+
+            if is_user_or_team_root {
+                if let Ok(sub_rd) = std::fs::read_dir(&path) {
+                    let mut children: Vec<(String, PathBuf)> = sub_rd
+                        .flatten()
+                        .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
+                        .collect();
+                    children.sort_by_key(|a| a.0.to_lowercase());
+                    for (sub_name, sub_path) in children {
+                        if sub_name.starts_with('.') || sub_name.starts_with('@') {
+                            continue;
+                        }
+                        if sub_path.is_dir() && std::fs::read_dir(&sub_path).is_ok() {
+                            push_unique(sub_path);
+                        }
+                    }
                 }
+            } else if !name.starts_with('@') && std::fs::read_dir(&path).is_ok() {
+                push_unique(path);
             }
         }
     }
+}
+
+/// Discovers directories authorized by the user in fnOS App Center:
+/// 1. Explicitly listed in `TRIM_DATA_ACCESSIBLE_PATHS` (colon-separated).
+/// 2. Live ACL-readable user/team subdirectories under `/vol1`..`/vol16`
+///    (e.g. `/vol1/1000/下载`, `/vol1/1000/资源`, `/vol1/@team/...`),
+///    so newly authorized folders are detected even when the env var is absent
+///    or not yet injected into the running process.
+pub fn discover_authorized_paths() -> Vec<PathBuf> {
+    let volumes: Vec<PathBuf> = (1..=16).map(|i| PathBuf::from(format!("/vol{i}"))).collect();
+    discover_authorized_paths_with(non_empty_env("TRIM_DATA_ACCESSIBLE_PATHS").as_deref(), &volumes)
+}
+
+fn discover_authorized_paths_with(env_raw: Option<&str>, volumes: &[PathBuf]) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    let mut seen_canon = Vec::new();
+
+    let mut push_unique = |pb: PathBuf| {
+        if !pb.is_dir() || std::fs::read_dir(&pb).is_err() {
+            return;
+        }
+        let canon = std::fs::canonicalize(&pb).unwrap_or_else(|_| pb.clone());
+        if !seen_canon.contains(&canon) {
+            seen_canon.push(canon);
+            paths.push(pb);
+        }
+    };
+
+    if let Some(raw) = env_raw {
+        for pb in parse_colon_paths(raw) {
+            push_unique(pb);
+        }
+    }
+
+    scan_authorized_subdirs_in_volumes(volumes, &mut push_unique);
 
     paths
 }
@@ -722,10 +809,33 @@ mod tests {
 
     #[test]
     fn parses_colon_separated_paths_and_dedups() {
-        let parsed = super::parse_colon_paths(" /vol1/a : /vol2/照片 : /vol1/a :: ");
+        let parsed = super::parse_colon_paths(" /vol1/a/ : /vol2/照片 : /vol1/a :: ");
         assert_eq!(
             parsed,
             vec![PathBuf::from("/vol1/a"), PathBuf::from("/vol2/照片")]
         );
+    }
+
+    #[test]
+    fn discovers_fnos_user_and_team_authorized_subdirs() {
+        let vol = temp_dir("vol1");
+        let dl = vol.join("1000").join("下载");
+        let res = vol.join("1000").join("资源");
+        let team = vol.join("@team").join("家庭共享");
+        let sys_app = vol.join("@appcenter").join("localsend");
+        let hidden = vol.join("1000").join(".cache");
+
+        for d in [&dl, &res, &team, &sys_app, &hidden] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+
+        let found = super::discover_authorized_paths_with(None, std::slice::from_ref(&vol));
+        assert!(found.contains(&dl), "should find 下载");
+        assert!(found.contains(&res), "should find 资源");
+        assert!(found.contains(&team), "should find team folder");
+        assert!(!found.contains(&sys_app), "should ignore @appcenter");
+        assert!(!found.contains(&hidden), "should ignore hidden dir");
+
+        let _ = std::fs::remove_dir_all(vol);
     }
 }

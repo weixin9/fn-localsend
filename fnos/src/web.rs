@@ -500,16 +500,11 @@ async fn fs_roots_handler(State(state): State<WebAppState>) -> Json<Vec<FsRootDt
         );
     }
 
-    // 3. User-authorized directories granted in fnOS App Center (`TRIM_DATA_ACCESSIBLE_PATHS`)
+    // 3. User-authorized directories granted in fnOS App Center
+    //    (`TRIM_DATA_ACCESSIBLE_PATHS` + readable `/vol<N>/<uid>/*` & `/vol<N>/@team/*`)
     for auth_dir in discover_authorized_paths() {
         let name = folder_basename(&auth_dir);
-        push_unique_root(
-            &mut roots,
-            &mut seen_canon,
-            format!("授权: {name}"),
-            auth_dir,
-            "authorized",
-        );
+        push_unique_root(&mut roots, &mut seen_canon, name, auth_dir, "authorized");
     }
 
     // 4. Readable fnOS storage volumes (/vol1 .. /vol16) when accessible to this app user

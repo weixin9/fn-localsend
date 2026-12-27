@@ -80,13 +80,16 @@
       min-width: 0;
       flex: 1 1 260px;
     }
-    .brand > div {
+    .brand > div:not(.logo-circle),
+    .brand-info {
       min-width: 0;
-      flex: 1;
+      flex: 1 1 auto;
     }
     .logo-circle {
       width: 40px;
       height: 40px;
+      flex: 0 0 40px;
+      aspect-ratio: 1 / 1;
       border-radius: 11px;
       background: linear-gradient(135deg, #0d9488, #0284c7);
       color: #fff;
@@ -94,8 +97,10 @@
       align-items: center;
       justify-content: center;
       font-weight: 700;
-      font-size: 18px;
+      font-size: 16px;
+      line-height: 1;
       flex-shrink: 0;
+      user-select: none;
     }
     .brand-title {
       font-size: 17px;
@@ -557,7 +562,9 @@
       .logo-circle {
         width: 34px;
         height: 34px;
-        font-size: 15px;
+        flex: 0 0 34px;
+        font-size: 14px;
+        border-radius: 9px;
       }
       .brand-title {
         font-size: 15px;
@@ -606,7 +613,7 @@
     <header class="topbar">
       <div class="brand">
         <div class="logo-circle">LS</div>
-        <div>
+        <div class="brand-info">
           <div class="brand-title">
             <span id="topAlias">LocalSend</span>
             <span class="badge badge-primary" id="topFp">#----</span>
@@ -808,6 +815,7 @@
               <div><strong>证书完整指纹：</strong><code id="infoFullFp" style="word-break:break-all;">-</code></div>
               <div><strong>统一网关路径：</strong><code id="infoGwPrefix">-</code></div>
               <div><strong>网关 Unix Socket：</strong><code id="infoSocket">-</code></div>
+              <div><strong>已识别授权目录：</strong><span id="infoAuthorizedDirs">-</span></div>
               <div style="margin-top:4px;">提示：如需让 LocalSend 访问飞牛 NAS 上的其他个人/共享文件夹，可在飞牛「应用中心 → LocalSend → 设置」中勾选授权对应文件夹。</div>
             </div>
           </div>
@@ -1204,6 +1212,9 @@
       document.getElementById('infoFullFp').textContent = info.fingerprint;
       document.getElementById('infoGwPrefix').textContent = info.gateway_prefix;
       document.getElementById('infoSocket').textContent = info.socket_path || '未启用 (当前为 TCP 模式)';
+      const authDirs = info.authorized_paths || [];
+      document.getElementById('infoAuthorizedDirs').textContent =
+        authDirs.length ? authDirs.join('、') : '暂未检测到（请先在飞牛应用设置中授权目录并重启应用或刷新）';
 
       if (!settingsDirty) {
         document.getElementById('cfgAlias').value = info.alias;
@@ -1340,7 +1351,8 @@
       const buttons = fsRootsCache.map(r => {
         const active = currentBrowseDir && r.path === currentBrowseDir ? 'active' : '';
         const kindCls = r.kind ? `kind-${r.kind}` : '';
-        return `<button class="btn btn-sm fs-root-btn ${kindCls} ${active}" title="${esc(r.path)}" onclick="browsePath('${esc(r.path)}')">${fsRootIcon(r.kind)} ${esc(r.label)}</button>`;
+        const tipPrefix = r.kind === 'authorized' ? '授权目录: ' : '';
+        return `<button class="btn btn-sm fs-root-btn ${kindCls} ${active}" title="${esc(tipPrefix + r.path)}" onclick="browsePath('${esc(r.path)}')">${fsRootIcon(r.kind)} ${esc(r.label)}</button>`;
       });
       buttons.push(`<button class="btn btn-sm" title="重新检测飞牛授权目录" onclick="loadFsRootsAndList(true)">↻ 刷新目录</button>`);
       rBox.innerHTML = buttons.join('');
